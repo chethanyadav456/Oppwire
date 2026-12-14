@@ -14,7 +14,7 @@ dependencies = [
   "keyring>=25",
   "yt-dlp[default]>=2026.12.12",
   "faster-whisper>=1.2.1",
-  "av>=11,<19",  # 19 dropped an argument faster-whisper 1.2.1 passes, so no audio decodes
+  "av>=19.0.2,<20",  # 19 dropped an argument faster-whisper 1.2.1 passes, so no audio decodes
   "numpy",
   "onnxruntime",
   "onnxruntime<=1.23.2; sys_platform == 'darwin' and platform_machine == 'x86_64'",  # newer releases have no Intel Mac package
