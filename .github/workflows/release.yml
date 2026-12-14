@@ -158,7 +158,7 @@ jobs:
           path: app/unsigned
       - name: Sign the programs
         if: steps.signing.outputs.signpath == 'true'
-        uses: SignPath/github-action-submit-signing-request@v2
+        uses: SignPath/github-action-submit-signing-request@v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
@@ -190,7 +190,7 @@ jobs:
           path: app/unsigned-installer
       - name: Sign the installer
         if: steps.signing.outputs.signpath == 'true'
-        uses: SignPath/github-action-submit-signing-request@v2
+        uses: SignPath/github-action-submit-signing-request@v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
