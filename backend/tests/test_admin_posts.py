@@ -2,7 +2,7 @@ from sqlalchemy import select
 
 from conftest import make_post
 from oppwire.db import utcnow
-from oppwire.models import Classification
+from oppwire.models import Classification, Post
 
 
 def _seed(client, dev, n=5):
@@ -45,3 +45,34 @@ def test_filters(client, dev, admin, app):
     assert client.get("/admin/posts", params={"min_priority": 5}, headers=admin).json()["items"] == []
     assert client.get("/admin/posts", params={"min_priority": 9}, headers=admin).status_code == 422
     assert client.get("/admin/posts", params={"cursor": "garbage"}, headers=admin).status_code == 400
+
+
+def test_min_priority_uses_corrected_priority_and_paginates(client, dev, admin, app):
+    for i in range(6):  # separate requests -> distinct ingested_at, newest first is 5..0
+        client.post("/ingest", json={"posts": [make_post(i)]}, headers=dev)
+    ids = [p["id"] for p in client.get("/admin/posts", params={"limit": 10}, headers=admin).json()["items"]]
+    with app.state.session_factory() as s:
+        for pid in ids:
+            s.add(Classification(post_id=pid, provider="builtin", category="news", priority=2, summary="s", tags=[],
+                                 confidence=0.9, created_at=utcnow(), is_current=True))
+        s.commit()
+    raised, lowered, shifted = ids[2], ids[3], ids[4]
+    client.put(f"/admin/posts/{raised}/feedback", json={"category": "opportunity"}, headers=admin)  # news 2 -> opportunity 3
+    client.put(f"/admin/posts/{lowered}/feedback", json={"category": "noise"}, headers=admin)  # -> noise 1
+    with app.state.session_factory() as s:
+        s.get(Post, shifted).taste = 1  # 2 -> 3
+        s.get(Post, raised).taste = 1  # 3 -> 4
+        s.commit()
+    got = lambda **p: [x["id"] for x in client.get("/admin/posts", params=p, headers=admin).json()["items"]]
+    assert got(min_priority=3) == [raised, shifted]
+    assert got(min_priority=4) == [raised]
+    assert lowered not in got(min_priority=2)
+    seen, cursor = [], None  # matches sit behind non-matches: every page must still be filled
+    while True:
+        r = client.get("/admin/posts", params={"min_priority": 2, "limit": 1, **({"cursor": cursor} if cursor else {})}, headers=admin).json()
+        assert len(r["items"]) == 1 or not r["next_cursor"]
+        seen += [p["id"] for p in r["items"]]
+        cursor = r["next_cursor"]
+        if not cursor:
+            break
+    assert sorted(seen) == sorted(set(ids) - {lowered})

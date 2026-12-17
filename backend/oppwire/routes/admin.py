@@ -111,30 +111,29 @@ def list_posts(
         .outerjoin(Classification, and_(Classification.post_id == Post.id, Classification.is_current.is_(True)))
         .outerjoin(Feedback, Feedback.post_id == Post.id)
         .order_by(Post.ingested_at.desc(), Post.id.desc())
-        .limit(limit + 1)
     )
     if source:
         stmt = stmt.where(Post.source == source)
     if category:
         stmt = stmt.where(func.coalesce(Feedback.category, Classification.category) == category)
-    # min_priority filtering handled post-query
     if q:
         pat = _like(q)
         stmt = stmt.where(or_(Post.text.like(pat, escape="\\"), Post.author.like(pat, escape="\\")))
     if cursor:
         ts, pid = _dec(cursor)
         stmt = stmt.where(or_(Post.ingested_at < ts, and_(Post.ingested_at == ts, Post.id < pid)))
-    rows = db.execute(stmt).all()
-    if min_priority:
-        filtered_rows = []
-        for p, c, fixed in rows:
-            cls_dict = _cls_dict(c)
-            eff = effective(cls_dict, fixed, p.taste)
-            prio = eff['priority'] if eff and 'priority' in eff else (c.priority if c else 0)
-            if prio >= min_priority:
-                filtered_rows.append((p, c, fixed))
-        rows = filtered_rows
-    page, more = rows[:limit], len(rows) > limit
-    items = [PostOut.model_validate(p, from_attributes=True).model_copy(update={"classification": effective(_cls_dict(c), fixed, p.taste)})
-             for p, c, fixed in page]
+    # shortcut: the corrected priority is computed in Python, so min_priority scans rows until the page fills; add a SQL expression if it gets slow
+    if not min_priority:
+        stmt = stmt.limit(limit + 1)
+    page = []
+    more = False
+    for p, c, fixed in db.execute(stmt.execution_options(yield_per=200)):
+        eff = effective(_cls_dict(c), fixed, p.taste)
+        if min_priority and (eff is None or eff["priority"] < min_priority):
+            continue
+        if len(page) == limit:
+            more = True
+            break
+        page.append((p, eff))
+    items = [PostOut.model_validate(p, from_attributes=True).model_copy(update={"classification": eff}) for p, eff in page]
     return PostPage(items=items, next_cursor=_enc(page[-1][0].ingested_at, page[-1][0].id) if more else None)
