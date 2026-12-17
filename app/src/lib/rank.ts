@@ -26,7 +26,7 @@ function matchesClause(p: Post, clause: string, now: number): boolean {
     return !!left && left.daysLeft >= 0 && left.daysLeft < Number(days[1]);
   }
   // Posts carry no location field, so "location is X" looks for X in the post, like a plain phrase.
-  return containsPhrase(p, clause);
+  return clause === '""' ? false : containsPhrase(p, clause);
 }
 
 function containsPhrase(p: Post, needle: string): boolean {
