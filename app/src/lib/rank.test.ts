@@ -58,3 +58,14 @@ test('boost rules search the text read from videos', () => {
 test('boost rules search the text read from images', () => {
   assert.equal(matchesRule({ ...post, mediaText: 'Venue: T-Hub' }, 't-hub', now), true);
 });
+
+test('quoted phrases keep internal conjunctions and still combine with clauses', () => {
+  const exact = { ...post, text: 'Research and Development roles' };
+  const split = { ...post, text: 'Research', tags: ['development'] };
+  assert.equal(matchesRule(exact, '"research and development" and category is opportunity'), true);
+  assert.equal(matchesRule(exact, 'category is event and "research and development"'), false);
+  assert.equal(matchesRule(split, '"research and development"'), false);
+  assert.equal(matchesRule(split, 'research and development'), true);
+  assert.equal(matchesRule(exact, '""'), false);
+  assert.equal(matchesRule({ ...post, author: 'A and B' }, 'author is "A and B"'), true);
+});

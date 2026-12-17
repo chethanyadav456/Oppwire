@@ -6,9 +6,16 @@ const lower = (s: string) => s.trim().toLowerCase();
 
 function matchesClause(p: Post, clause: string, now: number): boolean {
   if (!clause) return false;
+  const quoted = /^"([^"]+)"$/.exec(clause);
+  if (quoted) {
+    return containsPhrase(p, quoted[1]);
+  }
   const field = /^(location|category|author|source) is (.+)$/.exec(clause);
   if (field) {
-    const [, name, value] = field;
+    const [, name, raw] = field;
+    const value = raw.replace(/^"(.*)"$/, '$1');
+    if (!value) return false;
+    if (name === 'location') return containsPhrase(p, value);
     if (name === 'category') return p.category === value;
     if (name === 'author') return lower(p.author) === value;
     if (name === 'source') return p.source === value;
@@ -19,13 +26,23 @@ function matchesClause(p: Post, clause: string, now: number): boolean {
     return !!left && left.daysLeft >= 0 && left.daysLeft < Number(days[1]);
   }
   // Posts carry no location field, so "location is X" looks for X in the post, like a plain phrase.
-  const needle = field ? field[2] : clause;
+  return containsPhrase(p, clause);
+}
+
+function containsPhrase(p: Post, needle: string): boolean {
   return [p.text, p.mediaText ?? '', p.videoText ?? '', p.location ?? '', ...p.tags].some((s) => s.toLowerCase().includes(needle));
 }
 
-// shortcut: "and" always joins clauses, so a phrase containing it needs both halves. Add quoting if that bites.
 export function matchesRule(p: Post, condition: string, now = Date.now()): boolean {
-  return lower(condition).split(/\s+and(?:\s+|$)/).every((c) => matchesClause(p, c.trim(), now));
+  // Consume complete quotes before looking for the next conjunction.
+  const rule = lower(condition);
+  let start = 0;
+  for (const match of rule.matchAll(/"[^"]*"|\s+and(?:\s+|$)/g)) {
+    if (match[0].startsWith('"')) continue;
+    if (!matchesClause(p, rule.slice(start, match.index).trim(), now)) return false;
+    start = match.index + match[0].length;
+  }
+  return matchesClause(p, rule.slice(start).trim(), now);
 }
 
 export function applyRules(p: Post, rules: BoostRule[], now = Date.now()): Post {
