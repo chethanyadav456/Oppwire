@@ -57,6 +57,15 @@ def test_caption_json_becomes_plain_lines():
     assert parse_json3(json.dumps(data).encode()) == "Apply now\ntoday"
 
 
+@pytest.mark.parametrize("payload", [
+    {"events": 5}, {"events": {"a": 1}}, {"events": ["x"]}, {"events": [{"segs": None}]},
+    {"events": [{"segs": ["x"]}]}, {"events": [{"segs": [{"utf8": None}]}]}, {"events": [{"segs": [{"utf8": 3}]}]},
+])
+def test_malformed_nested_captions_are_a_media_error(payload):
+    with pytest.raises(MediaError):
+        parse_json3(json.dumps(payload).encode())
+
+
 @pytest.mark.parametrize("message,kind", [
     ("Instagram sent an empty media response. Use --cookies-from-browser", LoginRequired),
     ("Sign in to confirm you're not a bot", LoginRequired),

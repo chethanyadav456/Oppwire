@@ -74,8 +74,10 @@ def parse_json3(data: bytes) -> str:
         raise MediaError("The video captions could not be read.") from None
     if not isinstance(payload, dict):
         raise MediaError("The video captions could not be read.")
-    events = payload.get("events", [])
-    lines = ("".join(s.get("utf8", "") for s in e.get("segs", [])).strip() for e in events)
+    try:
+        lines = ["".join(s.get("utf8", "") for s in e.get("segs", [])).strip() for e in payload.get("events", [])]
+    except (AttributeError, TypeError):  # events, an event, segs or utf8 has the wrong shape
+        raise MediaError("The video captions could not be read.") from None
     return "\n".join(line for line in lines if line)
 
 
