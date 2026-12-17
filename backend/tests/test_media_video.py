@@ -1,6 +1,7 @@
 import json
 import threading
 import wave
+from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -211,8 +212,9 @@ def test_admin_shows_video_settings_and_tools(client, admin):
 
 
 class FakeYDL:
-    info: dict = {}
+    info: dict | None = {}
     downloads: list = []
+    captions: bytes = b""
 
     def __init__(self, options):
         self.outtmpl = options["outtmpl"]
@@ -224,7 +226,10 @@ class FakeYDL:
         return False
 
     def extract_info(self, url, download):
-        return dict(self.info)
+        return None if self.info is None else dict(self.info)
+
+    def urlopen(self, url):
+        return BytesIO(self.captions)
 
     def process_ie_result(self, info, download):
         self.downloads.append(info)
@@ -240,14 +245,14 @@ class FakeModel:
 
 @pytest.fixture
 def ydl(monkeypatch):
-    FakeYDL.info, FakeYDL.downloads = {"duration": 30}, []
+    FakeYDL.info, FakeYDL.downloads, FakeYDL.captions = {"duration": 30}, [], b""
     monkeypatch.setattr("yt_dlp.YoutubeDL", FakeYDL)
     monkeypatch.setattr(video, "_model", FakeModel())
     return FakeYDL
 
 
-def read(speech=True):
-    return video.read_video("https://x.com/a/status/1", True, speech, None, threading.Event())
+def read(speech=True, url="https://x.com/a/status/1"):
+    return video.read_video(url, True, speech, None, threading.Event())
 
 
 def test_audio_is_downloaded_and_transcribed(ydl):
@@ -258,6 +263,34 @@ def test_the_first_video_of_a_carousel_is_read(ydl):
     ydl.info = {"entries": [{"duration": 30, "id": "first"}, {"id": "second"}]}
     read()
     assert [d["id"] for d in ydl.downloads] == ["first"]
+
+
+@pytest.mark.parametrize("info", [None, {"entries": None}, {"entries": []}])
+def test_missing_video_metadata_reports_no_video(ydl, info):
+    ydl.info = info
+    with pytest.raises(MediaError, match="^The post has no video[.]$"):
+        read()
+    assert ydl.downloads == []
+
+
+@pytest.mark.parametrize("payload", [b"", b"<html>not captions</html>", b"[]", b"null", b"\xff"])
+def test_invalid_caption_response_reports_media_error(ydl, payload):
+    ydl.info = {
+        "subtitles": {"en": [{"ext": "json3", "url": "https://www.youtube.com/api/timedtext?v=fixture"}]},
+    }
+    ydl.captions = payload
+    with pytest.raises(MediaError, match="^The video captions could not be read[.]$"):
+        read(url="https://www.youtube.com/watch?v=fixture0000")
+    assert ydl.downloads == []
+
+
+def test_video_captions_are_used_without_downloading_audio(ydl):
+    ydl.info = {
+        "subtitles": {"en": [{"ext": "json3", "url": "https://www.youtube.com/api/timedtext?v=fixture"}]},
+    }
+    ydl.captions = b'{"events":[{"segs":[{"utf8":"Text from captions"}]}]}'
+    assert read(url="https://www.youtube.com/watch?v=fixture0000") == ("Text from captions", "captions")
+    assert ydl.downloads == []
 
 
 @pytest.mark.parametrize("info", [{"duration": 901}, {"is_live": True}])
