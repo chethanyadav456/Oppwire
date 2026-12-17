@@ -63,7 +63,7 @@ test('quoted phrases keep internal conjunctions and still combine with clauses',
   const exact = { ...post, text: 'Research and Development roles' };
   const split = { ...post, text: 'Research', tags: ['development'] };
   assert.equal(matchesRule(exact, '"research and development" and category is opportunity'), true);
-  assert.equal(matchesRule(exact, 'category is event and "research and development"'), false);
+  assert.equal(matchesRule(exact, 'category is opportunity and "research and development"'), true);
   assert.equal(matchesRule(split, '"research and development"'), false);
   assert.equal(matchesRule(split, 'research and development'), true);
   assert.equal(matchesRule(exact, '""'), false);
