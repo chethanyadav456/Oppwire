@@ -1,24 +1,26 @@
 name: Thank contributors
 
+# Runs on main after a merge, not on pull_request_target (blocked by default on public repos).
 on:
-  pull_request_target:
-    types: [closed]
+  push:
+    branches: [main]
 
 permissions:
+  contents: read
   pull-requests: write
 
 jobs:
   thank:
-    # Merged PRs from anyone but the owner. Never checks out or runs PR code.
-    if: github.event.pull_request.merged && github.event.pull_request.user.login != github.repository_owner && github.event.pull_request.user.type == 'User'
     runs-on: ubuntu-latest
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-          AUTHOR: ${{ github.event.pull_request.user.login }}
           REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          OWNER: ${{ github.repository_owner }}
         run: |
+          read -r PR AUTHOR TYPE < <(gh api "repos/$REPO/commits/$SHA/pulls" --jq '.[0] | "\(.number) \(.user.login) \(.user.type)"')
+          [ -n "$PR" ] && [ "$TYPE" = User ] && [ "$AUTHOR" != "$OWNER" ] || exit 0
           gh pr comment "$PR" --repo "$REPO" --body "Merged, thank you @$AUTHOR.
 
           Your avatar and name will be listed in the contributors section on https://oppwire.xyz after the next site deploy.
