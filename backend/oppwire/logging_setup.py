@@ -21,7 +21,7 @@ class JsonFormatter(logging.Formatter):
         for k in _EXTRA_KEYS:
             if hasattr(record, k):
                 out[k] = getattr(record, k)
-        if record.exc_info:
+        if record.exc_info and record.exc_info[0]:
             # type only: tracebacks can embed request data
             out["exc"] = record.exc_info[0].__name__
         return json.dumps(out)

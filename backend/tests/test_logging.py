@@ -1,3 +1,4 @@
+import json
 import logging
 import sys
 
@@ -26,3 +27,24 @@ def test_a_missing_error_stream_is_replaced(monkeypatch):
     monkeypatch.setattr(sys, "stderr", None)
     setup_logging()
     sys.stderr.write("downloading 10%")
+
+
+def test_formatter_tolerates_empty_exc_info():
+    # exc_info=True outside an except block yields (None, None, None).
+    record = logging.LogRecord(
+        "oppwire.test", logging.ERROR, __file__, 1, "boom", (), (None, None, None)
+    )
+    out = json.loads(JsonFormatter().format(record))
+    assert out["msg"] == "boom"
+    assert "exc" not in out
+
+
+def test_formatter_still_names_a_real_exception():
+    try:
+        raise ValueError("bad")
+    except ValueError:
+        record = logging.LogRecord(
+            "oppwire.test", logging.ERROR, __file__, 1, "boom", (), sys.exc_info()
+        )
+    out = json.loads(JsonFormatter().format(record))
+    assert out["exc"] == "ValueError"
