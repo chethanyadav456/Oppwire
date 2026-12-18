@@ -51,12 +51,15 @@ const outbox = feedbackSync(
   backend.putFeedback,
 );
 const POLL_MS = 15_000;
-const RETRY_S = 12;
+// Preferences the classifier has not been sent yet. Stored, so an edit made offline still arrives after a restart.
+const UNSYNCED = 'prefsUnsynced';
+const llmPrefs = (p: Preferences) => ({ interests: interestsFrom(p), avoid: p.blockedKeywords.slice(0, 20) });
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const mode: Store['mode'] = backend.inTauri() ? 'live' : 'mock';
   const [connection, setConnection] = useState<Store['connection']>(backend.inTauri() ? 'connecting' : 'online');
-  const [retryIn, setRetryIn] = useState(RETRY_S);
+  const [retryIn, setRetryIn] = useState(POLL_MS / 1000);
+  const nextTickAt = useRef(0);
   const [backendError, setBackendError] = useState<string | null>(null);
   const [livePosts, setLivePosts] = useState<Post[]>([]);
   const [postsLoading, setPostsLoading] = useState(mode === 'live');
@@ -73,10 +76,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const adopt = useRef(!prefsSaved.current);
   const blocked = useRef(prefs.blockedAuthors);
   blocked.current = prefs.blockedAuthors;
+  const latestPrefs = useRef(prefs);
+  latestPrefs.current = prefs;
+  const prefsVersion = useRef(0);
+  const llmQueue = useRef<Promise<void>>(Promise.resolve());
   const [aiError, setAiError] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const seq = useRef(0);
   const live = mode === 'live';
+
+  // One getLlm -> putLlm at a time, each sending the newest preferences, so an older request never overwrites a newer edit.
+  const pushPrefs = useCallback(() => {
+    llmQueue.current = llmQueue.current.then(async () => {
+      const version = prefsVersion.current;
+      try {
+        const v = await backend.getLlm();
+        await backend.putLlm({ ...v.settings, prefs: llmPrefs(latestPrefs.current) });
+        if (version === prefsVersion.current) setSetting(UNSYNCED, false);
+      } catch { /* still unsynced: the next poll that finds the backend online sends it */ }
+    });
+  }, []);
 
   // ---- connection + polling (live mode only) ----
   const refreshDevices = useCallback(async () => {
@@ -91,14 +110,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     let stop = false;
     const stopRef = { current: () => {/* empty */} };
     (async () => {
-      try { await backend.connect(); } catch (e) { if (!stop) { setBackendError(String((e as Error).message ?? e)); setConnection('offline'); setRetryIn(0); } return; }
+      try { await backend.connect(); } catch (e) { if (!stop) { setBackendError(String((e as Error).message ?? e)); setConnection('offline'); setRetryIn(0); setPostsLoading(false); } return; }
       if (!getSetting('feedbackBackfilled', false)) {
         for (const [id, patch] of pastFeedback(getSetting<Record<string, PostFlags>>('postFlags', {/* empty */}))) outbox.add(id, patch);
         setSetting('feedbackBackfilled', true);
       }
       const tick = async () => {
         if (stop) return;
-        if (!(await backend.health())) { setConnection('offline'); return; }
+        if (!(await backend.health())) { if (!stop) { setConnection('offline'); setPostsLoading(false); } return; }
         try {
           await outbox.flush(); // first, so the posts fetched next already reflect it
           const [p, d, llm, media] = await Promise.all([backend.fetchPosts(), backend.fetchDevices(), backend.getLlm(), backend.getMedia()]);
@@ -117,17 +136,34 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             // Every poll, so an edit made while offline still arrives. Unchanged lists are not written.
             backend.syncBlockedAuthors(blocked.current).catch(() => {/* empty */});
           }
+          if (getSetting(UNSYNCED, false)) pushPrefs(); // edited while connecting or offline
           setConnection('online'); setBackendError(null);
         } catch (e) { if (!stop) { setConnection('offline'); setBackendError(String((e as Error).message)); } }
         setPostsLoading(false);
       };
-      await tick();
-      const id = setInterval(tick, POLL_MS);
-      const cd = setInterval(() => setRetryIn((n) => (n <= 1 ? RETRY_S : n - 1)), 1000);
-      stopRef.current = () => { clearInterval(id); clearInterval(cd); };
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      // A timeout chain rather than an interval, so the offline countdown knows exactly when the next try is.
+      const loop = async () => {
+        await tick();
+        if (stop) return;
+        nextTickAt.current = Date.now() + POLL_MS;
+        timer = setTimeout(loop, POLL_MS);
+      };
+      stopRef.current = () => clearTimeout(timer);
+      await loop();
     })();
     return () => { stop = true; stopRef.current(); };
-  }, [live]);
+  }, [live, pushPrefs]);
+
+  // The countdown only runs while offline: online, nothing needs to re-render every second.
+  useEffect(() => {
+    if (!live || connection !== 'offline') return;
+    // nextTickAt stays 0 when the backend could not start at all: there is no retry to count down to.
+    const update = () => { if (nextTickAt.current) setRetryIn(Math.max(1, Math.ceil((nextTickAt.current - Date.now()) / 1000))); };
+    update();
+    const cd = setInterval(update, 1000);
+    return () => clearInterval(cd);
+  }, [live, connection]);
 
   // ---- local user state ----
   const setFlag = useCallback((id: string, patch: PostFlags) => {
@@ -146,12 +182,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [live]);
   const setPrefs = useCallback((p: Preferences) => {
     setPrefsState(p); setSetting('prefs', p); prefsSaved.current = true;
+    latestPrefs.current = p;
+    if (!live) return;
     // Keywords, topics, locations and roles are all interests to the classifier; blocked keywords are what to avoid.
-    if (live && connection === 'online') {
-      backend.getLlm().then((v) => backend.putLlm({ ...v.settings, prefs: { interests: interestsFrom(p), avoid: p.blockedKeywords.slice(0, 20) } })).catch(() => {/* empty */});
-      if (!adopt.current) backend.syncBlockedAuthors(p.blockedAuthors).catch(() => {/* empty */});
+    prefsVersion.current++;
+    setSetting(UNSYNCED, true);
+    if (connection === 'online' && !adopt.current) {
+      pushPrefs();
+      backend.syncBlockedAuthors(p.blockedAuthors).catch(() => {/* empty */});
     }
-  }, [live, connection]);
+  }, [live, connection, pushPrefs]);
   const setRules = useCallback((r: BoostRule[]) => { setRulesState(r); setSetting('rules', r); }, []);
   const setSourceEnabled = useCallback((s: SourceInfo['source'], on: boolean) => {
     if (!live) { setMockSources((xs) => xs.map((x) => (x.source === s ? { ...x, enabled: on } : x))); return; }
@@ -181,10 +221,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return { source, enabled: !hiddenSources.includes(source), lastSynced: latest ? `${relAgo(new Date(latest).toISOString())} ago` : 'never', postsToday: mine.filter((p) => Date.now() - Date.parse(p.seenAt) < 86_400_000).length, health: 'ok' as const };
     });
   }, [live, mockSources, livePosts, hiddenSources]);
-  const value: Store = {
+  // Memoized, so consumers only re-render when something they can read has changed.
+  const value = useMemo<Store>(() => ({
     mode, connection, retryIn, backendError, posts, postsLoading, flags, setFlag, correct,
     devices, refreshDevices, removeDevice, sources, setSourceEnabled, prefs, setPrefs, rules, setRules,
     aiError, setAiError, toasts, toast, dismissToast,
-  };
+  }), [mode, connection, retryIn, backendError, posts, postsLoading, flags, setFlag, correct,
+    devices, refreshDevices, removeDevice, sources, setSourceEnabled, prefs, setPrefs, rules, setRules,
+    aiError, toasts, toast, dismissToast]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

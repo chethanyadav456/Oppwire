@@ -58,11 +58,18 @@ export function createOverlay({
   let destroyed = false;
 
   const io = new IO((entries) => {
-    for (const e of entries) { if (e.isIntersecting) visible.add(e.target); else { visible.delete(e.target); drop(e.target); } }
+    for (const e of entries) {
+      if (e.isIntersecting) visible.add(e.target);
+      else if (!e.target.isConnected) forget(e.target);
+      else { visible.delete(e.target); drop(e.target); }
+    }
     schedule();
   });
 
   function drop(node) { const t = tracked.get(node); if (t?.box) { t.box.remove(); t.box = null; } }
+  function forget(node) { visible.delete(node); drop(node); tracked.delete(node); io.unobserve?.(node); }
+  // Virtualized feeds often detach a post after it has already scrolled out of view, so no observer entry says it left.
+  function prune() { for (const node of tracked.keys()) if (!node.isConnected) forget(node); }
 
   function schedule() {
     if (frame || destroyed) return;
@@ -74,7 +81,7 @@ export function createOverlay({
       for (const node of visible) {
         const t = tracked.get(node);
         if (!t) continue;
-        if (!node.isConnected) { visible.delete(node); drop(node); tracked.delete(node); io.unobserve?.(node); continue; }
+        if (!node.isConnected) { forget(node); continue; }
         const r = node.getBoundingClientRect();
         if (!t.box) { t.box = el(doc, 'div', 'box'); t.badge = el(doc, 'div', 'badge'); t.box.append(t.badge); layer.append(t.box); }
         t.box.style.cssText = `--c:${COLORS[t.state]};left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`;
@@ -111,7 +118,7 @@ export function createOverlay({
     log.replaceChildren(...recent.map((r) => { const li = el(doc, 'li'); li.append(el(doc, 'b', '', r.author), ` ${r.line}`); li.title = `${r.author}: ${r.line}`; return li; }));
   }
 
-  const timer = every(renderPanel, 500);
+  const timer = every(() => { prune(); renderPanel(); }, 500);
   const onScroll = () => schedule();
   win.addEventListener('scroll', onScroll, { capture: true, passive: true });
   win.addEventListener('resize', onScroll, { passive: true });

@@ -231,6 +231,22 @@ describe('accessibility audit', () => {
     assert.match(html, /aria-activedescendant="[^"]+"/);
   });
 
+  test('BrowserRow says never seen for a browser that has not synced yet', () => {
+    const html = renderToStaticMarkup(React.createElement(mods.UI.BrowserRow, { name: 'Chrome', lastSeen: 'never', isOnline: false }));
+    assert.match(html, /never seen/);
+    assert.doesNotMatch(html, /seen never/);
+  });
+
+  test('DetailPanel shows saved notes in a field that can be edited', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(mods.UI.DetailPanel, {
+        post: { source: 'linkedin', author: 'HackHyd', category: 'opportunity', priority: 5, summary: 'Summary text', notes: 'Apply by Friday' },
+        defaultTab: 'notes', onNotesChange: () => {/* empty */},
+      }),
+    );
+    assert.match(html, /<textarea[^>]*>Apply by Friday<\/textarea>/);
+  });
+
   test('DetailPanel links tabs to tabpanel and exposes Save pressed state', () => {
     const html = renderToStaticMarkup(
       React.createElement(mods.UI.DetailPanel, {

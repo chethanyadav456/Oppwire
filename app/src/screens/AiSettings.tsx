@@ -39,7 +39,7 @@ function outcome(r: LlmTestResult): Outcome {
 }
 
 export function AiSettings() {
-  const { mode, toast, setAiError } = useStore();
+  const { mode, connection, toast, setAiError } = useStore();
   const [view, setView] = useState<LlmView | null>(mode === 'live' ? null : MOCK);
   const [draft, setDraft] = useState<LlmSettings | null>(mode === 'live' ? null : MOCK.settings);
   const [error, setError] = useState<string | null>(null);
@@ -49,11 +49,15 @@ export function AiSettings() {
   const [learning, setLearning] = useState<LearningView | null>(mode === 'live' ? null : MOCK_LEARNING);
   const keyFormRef = useRef<HTMLFormElement>(null);
 
+  const loaded = useRef(false);
+
+  // Loaded once the backend is online, and again when it comes back after a failed load. A loaded draft is never replaced.
   useEffect(() => {
-    if (mode !== 'live') return;
-    backend.getLlm().then((v) => { setView(v); setDraft(v.settings); }).catch((e: Error) => setError(e.message));
+    if (mode !== 'live' || connection !== 'online' || loaded.current) return;
+    setError(null);
+    backend.getLlm().then((v) => { loaded.current = true; setView(v); setDraft(v.settings); }).catch((e: Error) => setError(e.message));
     backend.getLearning().then(setLearning).catch(() => {/* empty */}); // the section is left out
-  }, [mode]);
+  }, [mode, connection]);
 
   if (error) return <div className="screen"><Banner tone="error" title="Could not load AI settings.">{error}</Banner></div>;
   if (!view || !draft) return <div className="screen"><h1 className="title-lg">AI Settings</h1></div>;

@@ -447,3 +447,20 @@ async def test_result_for_a_post_that_changed_mid_flight_is_dropped(ctx, client,
     ctx.app.state.worker.build = lambda s, secrets: LLM()
     await ctx.app.state.worker.run_once()
     assert ctx.current(pid).provider == "builtin"
+
+
+async def test_deferred_posts_are_forgotten_when_skipped_or_failed(ctx):
+    ctx.settings("anthropic", reader="tesseract_then_ai")
+    spam = await ctx.add(text="crypto moon soon")
+    broken = await ctx.add(url_part="expired")
+    ctx.media.deferred.update({spam, broken})
+    await ctx.media.run_once()
+    assert ctx.post(spam).media_status == "skipped" and ctx.post(broken).media_attempts == 1
+    assert ctx.media.deferred == set(), "a stale deferred id keeps last_error set when nothing waits on the AI"
+
+
+async def test_deferred_posts_are_dropped_outside_the_fallback_reader(ctx):
+    ctx.settings("anthropic", reader="tesseract")
+    ctx.media.deferred.add("gone")
+    await ctx.media.run_once()
+    assert ctx.media.deferred == set()

@@ -26,7 +26,7 @@ export function BrowserRow({ name, meta, isOnline: online, lastSeen, isCurrent: 
         <span className="ow-brow__name">{name}{current ? <span className="ow-brow__badge">this device</span> : null}</span>
         <span className="ow-brow__meta">{meta}</span>
       </div>
-      <span className="ow-brow__seen">{online ? <StatusPill status="ok">Online</StatusPill> : `seen ${lastSeen}`}</span>
+      <span className="ow-brow__seen">{online ? <StatusPill status="ok">Online</StatusPill> : lastSeen === 'never' ? 'never seen' : `seen ${lastSeen}`}</span>
       {confirm ? (
         <span className="ow-brow__confirm">
           {`Unpair ${name}?`}

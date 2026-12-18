@@ -36,8 +36,10 @@ def _apply(row: Post, p: PostIn) -> bool:
         reopen, stale = True, bool(row.media_text)
     if reopen:
         row.media_status, row.media_text, row.media_error, row.media_attempts = None, None, None, 0
-    if ((row.video_status == "skipped" and (row.author, row.text) != (p.author, p.text))
-            or (row.video_status == "failed" and changed)):
+    # The video is fetched from the post's url, so a new url reopens it too; a skip also depends on the media now there.
+    url_changed = row.url != p.url
+    if ((row.video_status == "skipped" and (changed or url_changed or (row.author, row.text) != (p.author, p.text)))
+            or (row.video_status == "failed" and (changed or url_changed))):
         row.video_status, row.video_error, row.video_attempts = None, None, 0
     row.author, row.author_url, row.text, row.media = p.author, p.author_url, p.text, media
     row.url, row.posted_at, row.extractor_version = p.url, p.posted_at, p.extractor_version

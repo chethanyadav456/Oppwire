@@ -26,7 +26,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
     headingRef.current?.focus();
   }, [step]);
 
-  const { code, secondsLeft, regenerate } = usePairingCode(step === 1);
+  const { code, secondsLeft, error: pairError, regenerate } = usePairingCode(step === 1);
 
   const finish = async () => {
     if (provider !== 'off' && mode === 'live') {
@@ -52,8 +52,15 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
           <div className="stack">
             <h1 ref={headingRef} tabIndex={-1} className="title-lg">Install the extension and pair it</h1>
             <ExtensionInstall />
-            <PairingCode code={code} secondsLeft={secondsLeft} totalSeconds={PAIR_TOTAL} steps={PAIR_STEPS}
-              onCopy={() => { void navigator.clipboard?.writeText(code); toast({ title: 'Code copied' }); }} onRegenerate={() => void regenerate()} />
+            {pairError ? (
+              <div className="stack">
+                <p className="body-sm" role="alert">{pairError}</p>
+                <div><Button variant="ghost" size="sm" onClick={() => void regenerate()}>Try again</Button></div>
+              </div>
+            ) : (
+              <PairingCode code={code} secondsLeft={secondsLeft} totalSeconds={PAIR_TOTAL} steps={PAIR_STEPS}
+                onCopy={() => { void navigator.clipboard?.writeText(code); toast({ title: 'Code copied' }); }} onRegenerate={() => void regenerate()} />
+            )}
           </div>
         ) : null}
         {step === 2 ? (

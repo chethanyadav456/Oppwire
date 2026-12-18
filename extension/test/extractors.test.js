@@ -29,6 +29,15 @@ test('x: nested quote is not a separate post, promoted tweet yields null', () =>
   assert.deepEqual(b.media, []);
 });
 
+test('x: a quoted tweet lends nothing to the tweet that quotes it', () => {
+  const [ad, quote] = parseAll('x', 'quotes.html', 'https://x.com/home');
+  assert.equal(ad, null, "a promoted tweet must not take the quoted tweet's permalink");
+  assert.equal(quote.native_id, '1900000000000000004');
+  assert.equal(quote.author, 'Dave');
+  assert.equal(quote.text, '', "an empty caption stays empty, not the quoted tweet's");
+  assert.deepEqual(quote.media, [], "the quoted tweet's photo and video are not this post's");
+});
+
 test('linkedin: urn id, snowflake timestamp, nested reshare ignored, skeleton and sponsored skipped', () => {
   const doc = loadFixture('linkedin', 'feed.html', 'https://www.linkedin.com/feed/');
   const ex = extractors.linkedin;

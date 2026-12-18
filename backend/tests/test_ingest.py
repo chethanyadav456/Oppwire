@@ -167,3 +167,27 @@ def test_same_images_seen_again_are_not_read_twice(client, dev, app, media):
     _read_post(client, dev, app, media=[_img("a"), _img("b")])
     client.post("/ingest", json={"posts": [make_post(1, media=media)]}, headers=dev)
     assert (_row(app).media_status, _row(app).media_text) == ("done", "old image text")
+
+
+def _video_post(client, dev, app, status, **post):
+    client.post("/ingest", json={"posts": [make_post(1, **post)]}, headers=dev)
+    with app.state.session_factory() as s:
+        p = s.get(Post, post_id("x", "1"))
+        p.video_status, p.video_attempts, p.video_error = status, 2, "no video"
+        s.commit()
+
+
+@pytest.mark.parametrize("status", ["skipped", "failed"])
+def test_a_new_url_reopens_the_video(client, dev, app, status):
+    _video_post(client, dev, app, status)
+    client.post("/ingest", json={"posts": [make_post(1)]}, headers=dev)
+    assert _row(app).video_status == status, "the same post seen again keeps its video status"
+    client.post("/ingest", json={"posts": [make_post(1, url="https://x.com/alice/status/1?fixed")]}, headers=dev)
+    assert (_row(app).video_status, _row(app).video_attempts, _row(app).video_error) == (None, 0, None)
+
+
+def test_a_skipped_video_is_reopened_when_video_media_appears(client, dev, app):
+    _video_post(client, dev, app, "skipped")
+    media = [{"type": "video", "url": "https://video.twimg.com/clip.mp4"}]
+    client.post("/ingest", json={"posts": [make_post(1, media=media)]}, headers=dev)
+    assert _row(app).video_status is None

@@ -46,6 +46,13 @@ async function openNext(run) {
   } catch (e) {
     run.results[site] = { collected: 0, status: 'stopped', reason: `could not open tab: ${e?.message ?? e}` };
     run.current = null;
+    if (run.windowId != null && !(await chrome.windows.get(run.windowId).catch(() => null))) {
+      // The run's window closed while switching sites: every queued site would fail the same way, so stop here.
+      for (const rest of run.queue.splice(0)) run.results[rest] = { collected: 0, status: 'stopped', reason: 'window closed' };
+      run.windowId = null;
+      await stopLocked(run, 'window closed');
+      return;
+    }
     await openNext(run);
   }
 }
@@ -65,16 +72,29 @@ export const startRun = () => locked(async () => {
   if (!auto.enabled || !queue.length) return { ok: false, error: 'Turn on Auto-Scroll and at least one platform first.' };
   if ((await getRun())?.state === 'running') return { ok: false, error: 'A run is already in progress.' };
   const run = { state: 'running', startedAt: Date.now(), windowId: null, queue, current: null, results: {/* empty */} };
+  // Stored before the window exists: its first tab can load before openNext saves, and the content script only asks
+  // hello() (which waits for this lock) when it sees a running run.
+  await setRun(run);
   await openNext(run);
   return { ok: true };
 });
 
+/** Ends a running run and records why. Caller holds the lock. */
+async function stopLocked(run, reason) {
+  if (run.current) {
+    await endCurrent({ ...run, queue: [] }, reason).catch(() => {/* empty */}); // empty queue: openNext closes the window
+    run = (await getRun()) ?? run;
+  } else if (run.windowId != null) {
+    await chrome.windows.remove(run.windowId).catch(() => {/* empty */});
+  }
+  await setRun({ ...run, queue: [], current: null, state: 'stopped', reason });
+  await chrome.alarms.clear(TIMEOUT_ALARM);
+}
+
 export const stopRun = (reason = 'stopped by user') => locked(async () => {
   const run = await getRun();
   if (run?.state !== 'running') return { ok: true };
-  await endCurrent({ ...run, queue: [] }, reason).catch(() => {/* empty */}); // empty queue: openNext closes the window
-  const after = await getRun();
-  await setRun({ ...after, state: 'stopped', reason });
+  await stopLocked(run, reason);
   return { ok: true };
 });
 
@@ -105,12 +125,13 @@ export const onTimeout = () => locked(async () => {
   if (run?.state === 'running' && run.current) await endCurrent(run, 'timed out');
 });
 
-export const onTabRemoved = (tabId, { isWindowClosing } = {/* empty */}) => {
-  getRun().then((run) => {
-    if (run?.state !== 'running' || run.current?.tabId !== tabId) return;
-    return isWindowClosing ? stopRun('window closed') : finishSite(tabId, 'tab closed');
-  });
-};
+// Read, check and act under one lock, so a transition in finishSite or onTimeout is never seen half done.
+export const onTabRemoved = (tabId, { isWindowClosing } = {/* empty */}) => locked(async () => {
+  const run = await getRun();
+  if (run?.state !== 'running' || run.current?.tabId !== tabId) return;
+  if (isWindowClosing) await stopLocked(run, 'window closed');
+  else await endCurrent(run, 'tab closed');
+});
 
 /** Keeps the periodic alarm in step with the settings without resetting its phase on unrelated changes. */
 export async function syncAlarms() {

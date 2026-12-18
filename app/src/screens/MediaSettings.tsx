@@ -16,15 +16,19 @@ const MOCK: MediaView = {
 
 /** Changes save as they are made. `cloud` is whether the provider in use runs off this machine. */
 export function MediaSettings({ isCloud: cloud }: { isCloud: boolean }) {
-  const { mode, toast } = useStore();
+  const { mode, connection, toast } = useStore();
   const [view, setView] = useState<MediaView | null>(mode === 'live' ? null : MOCK);
   const [error, setError] = useState<string | null>(null);
   const latest = useRef(0);
 
+  const loaded = useRef(false);
+
+  // Loaded once the backend is online, and again when it comes back after a failed load.
   useEffect(() => {
-    if (mode !== 'live') return;
-    backend.getMedia().then(setView).catch((e: Error) => setError(e.message));
-  }, [mode]);
+    if (mode !== 'live' || connection !== 'online' || loaded.current) return;
+    setError(null);
+    backend.getMedia().then((v) => { loaded.current = true; setView(v); }).catch((e: Error) => setError(e.message));
+  }, [mode, connection]);
 
   if (error) return <Banner tone="error" title="Could not load media settings.">{error}</Banner>;
   if (!view) return null;

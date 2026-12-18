@@ -79,6 +79,8 @@ class MediaWorker:
             self.last_error, self.waiting = None, False
             return 0
         fallback = media.reader == "tesseract_then_ai"
+        if not fallback:  # only that reader defers posts
+            self.deferred.clear()
         closed = self._limit(media) if fallback else None
         posts = await self._db(self._candidates, self.deferred if closed else set())
         provider, unavailable = await self._provider(media, llm) if posts else (None, None)
@@ -87,6 +89,7 @@ class MediaWorker:
         for post in posts:
             if not _images(post) or is_spam(post, media, llm):
                 await self._db(self._save, post.id, "skipped")
+                self.deferred.discard(post.id)
                 finished += 1
                 continue
             if blocked := self._blocked(media, provider, unavailable, exe):
@@ -124,6 +127,7 @@ class MediaWorker:
                     refused.append((post.id, failure))
                 else:
                     finished += await self._db(self._fail, post.id, failure)
+                    self.deferred.discard(post.id)
             if waiting:
                 break
         # A refusal counts against the post only if the provider read something else. Otherwise it is the model or the
@@ -132,6 +136,7 @@ class MediaWorker:
         if refused and answered:
             for post_id, message in refused:
                 finished += await self._db(self._fail, post_id, message)
+                self.deferred.discard(post_id)
         elif refused:
             self._pause(refused[-1][1])
             if fallback:

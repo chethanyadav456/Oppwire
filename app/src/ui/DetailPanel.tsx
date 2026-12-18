@@ -13,10 +13,12 @@ import { WhyRanked } from './WhyRanked';
 import type { DetailPanelProps } from './types';
 
 export const DetailPanel = forwardRef<HTMLElement, DetailPanelProps>(function DetailPanel(
-  { post, defaultTab = 'summary', isOverlay: overlay, onClose, onOpen, onSave, onDone, onDismiss, onReclassify, onCorrect },
+  { post, defaultTab = 'summary', isOverlay: overlay, onClose, onOpen, onSave, onDone, onDismiss, onReclassify, onCorrect, onNotesChange },
   ref,
 ) {
   const [tab, setTab] = useState<string>(defaultTab);
+  // Kept here as well as in the store, so switching tabs and back shows what was typed.
+  const [notes, setNotes] = useState(post.notes ?? '');
   const idPrefix = useId();
   const Subhead = post.title ? 'h3' : 'h2';
   let body;
@@ -34,7 +36,8 @@ export const DetailPanel = forwardRef<HTMLElement, DetailPanelProps>(function De
   } else if (tab === 'why') {
     body = <WhyRanked onReclassify={onReclassify ?? (() => {/* empty */})} {...(post.why ?? {/* empty */})} priority={post.priority} category={post.category} onCorrect={onCorrect} />;
   } else if (tab === 'notes') {
-    body = <Textarea label="Notes" placeholder="Only you see these. Saved as you type." defaultValue={post.notes} rows={5} />;
+    body = <Textarea label="Notes" placeholder="Only you see these. Saved as you type." value={notes} rows={5}
+      onChange={(e) => { setNotes(e.target.value); onNotesChange?.(e.target.value); }} />;
   } else {
     body = (
       <div className="ow-detail__summary">
@@ -75,7 +78,7 @@ export const DetailPanel = forwardRef<HTMLElement, DetailPanelProps>(function De
       <div className="ow-detail__tabs">
         <Tabs idPrefix={idPrefix} label="Post detail" value={tab} onChange={setTab} items={[
           { value: 'summary', label: 'Summary' }, { value: 'original', label: 'Original' }, { value: 'why', label: 'Why this ranked' },
-          { value: 'notes', label: 'Notes', count: post.notes ? 1 : undefined },
+          { value: 'notes', label: 'Notes', count: notes ? 1 : undefined },
         ]} />
       </div>
       <div id={`${idPrefix}-panel`} role="tabpanel" aria-labelledby={`${idPrefix}-tab-${tab}`} className="ow-detail__body">{body}</div>

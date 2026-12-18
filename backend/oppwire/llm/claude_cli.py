@@ -59,9 +59,11 @@ class ClaudeCodeCLIProvider:
             try:
                 out, err = await asyncio.wait_for(proc.communicate(stdin.encode()), self.timeout)
             except TimeoutError:
-                proc.kill()
-                await proc.wait()
                 raise ProviderError(f"claude CLI timed out after {self.timeout:.0f}s") from None
+            finally:
+                if proc.returncode is None:  # timed out or cancelled: never leave it running, or racing the temp dir cleanup
+                    proc.kill()
+                    await proc.wait()
         return self._interpret(proc.returncode, out.decode("utf-8", "replace"), err.decode("utf-8", "replace"))
 
     @staticmethod
@@ -108,9 +110,16 @@ class ClaudeCodeCLIProvider:
     async def _version(exe: str) -> str | None:
         try:
             proc = await asyncio.create_subprocess_exec(exe, "--version", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
-            out, _ = await asyncio.wait_for(proc.communicate(), 15)
-        except (OSError, TimeoutError):
+        except OSError:
             return None
+        try:
+            out, _ = await asyncio.wait_for(proc.communicate(), 15)
+        except TimeoutError:
+            return None
+        finally:
+            if proc.returncode is None:  # timed out or cancelled
+                proc.kill()
+                await proc.wait()
         return out.decode().strip().split()[0] if proc.returncode == 0 and out.strip() else None
 
     async def health(self) -> ProviderStatus:

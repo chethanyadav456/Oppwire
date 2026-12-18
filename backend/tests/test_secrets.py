@@ -144,3 +144,17 @@ def test_reclassify_endpoint(client, admin, dev):
     assert client.post("/admin/llm/reclassify", headers=admin).json() == {"reset": 2}
     assert client.post("/admin/llm/reclassify", params={"since": "2999-01-01T00:00:00"}, headers=admin).json() == {"reset": 0}
     assert client.post("/admin/llm/reclassify").status_code == 401
+
+
+def test_llm_test_reports_a_locked_keychain_instead_of_failing(client, admin, memory_keyring, monkeypatch):
+    from keyring.errors import KeyringError
+
+    def locked(*a):
+        raise KeyringError("locked")
+
+    client.put("/admin/settings/llm", json={"provider": "anthropic"}, headers=admin)
+    monkeypatch.setattr(memory_keyring, "get_password", locked)
+    r = client.post("/admin/llm/test", headers=admin)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["health"]["ok"] is False and "keychain" in body["health"]["message"] and body["test"]["ran"] is False

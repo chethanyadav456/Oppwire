@@ -128,3 +128,26 @@ async def test_health_not_logged_in_tells_user_what_to_run(fake_claude):
     h = await ClaudeCodeCLIProvider().health()
     assert (h.ok, h.installed, h.authenticated) == (False, True, False)
     assert h.hint == "Run `claude login` in a terminal, then test again."
+
+
+async def test_cancellation_kills_the_process(fake_claude, monkeypatch):
+    fake_claude.script("ok", sleep=5)
+    procs = []
+    real = asyncio.create_subprocess_exec
+
+    async def spy(*a, **k):
+        proc = await real(*a, **k)
+        procs.append(proc)
+        return proc
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", spy)
+    task = asyncio.create_task(ClaudeCodeCLIProvider().classify_batch(views(1), PREFS))
+    for _ in range(200):
+        if procs:
+            break
+        await asyncio.sleep(0.01)
+    await asyncio.sleep(0.1)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert procs and procs[0].returncode is not None, "cancelling the task must not leave the claude process running"

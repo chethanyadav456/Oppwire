@@ -13,7 +13,7 @@ const refreshBadge = () => chrome.runtime.sendMessage({ type: 'refresh' }).catch
 
 async function render() {
   const [token, status, settings, queued, health] = await Promise.all([getToken(), getStatus(), getSettings(), queuedCount(), checkHealth()]);
-  $('port').value = settings.port;
+  setVal($('port'), settings.port);
   $('queued').textContent = queued;
   const paired = !!token && !status.authFailed;
   $('pair-toggle').hidden = paired;
@@ -26,20 +26,25 @@ async function render() {
   else { text = `Connected${status.lastFlushAt ? `, last sync ${new Date(status.lastFlushAt).toLocaleTimeString()}` : ''}.`; cls = 'ok'; }
   $('status').textContent = text;
   $('status').className = cls;
+  for (const s of SITES) siteBoxes[s].checked = settings.sites[s]; // built once, so keyboard focus survives a refresh
+  $('overlay').checked = settings.overlay;
+  renderAuto(settings.auto, (await chrome.storage.local.get('autorun')).autorun);
+}
+
+const siteBoxes = {/* empty */};
+function buildSites() {
   $('sites').replaceChildren(...SITES.map((s) => {
     const label = document.createElement('label');
     label.className = 'switch-row';
     const box = document.createElement('input');
     box.type = 'checkbox';
     box.className = 'switch';
-    box.checked = settings.sites[s];
     box.addEventListener('change', () => setSettings({ sites: { [s]: box.checked } }));
     label.append(box, NAMES[s]);
     box.setAttribute('role', 'switch');
+    siteBoxes[s] = box;
     return label;
   }));
-  $('overlay').checked = settings.overlay;
-  renderAuto(settings.auto, (await chrome.storage.local.get('autorun')).autorun);
 }
 
 const autoRows = {/* empty */};
@@ -122,6 +127,7 @@ $('flush').addEventListener('click', async () => {
 $('unpair').addEventListener('click', async () => { await unpair(); await refreshBadge(); await render(); });
 
 $('overlay').addEventListener('change', (e) => setSettings({ overlay: e.target.checked }));
+buildSites();
 buildAuto();
 render();
 setInterval(render, 5000);

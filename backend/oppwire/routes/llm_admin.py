@@ -59,6 +59,11 @@ def put_secret(provider: str, body: SecretIn, request: Request):
         _secrets(request).set(provider, body.api_key)
     except SecretStoreError as e:
         raise HTTPException(503, str(e)) from None
+    # A new key should be tried now, not after the backoff a missing or wrong key started
+    worker, media = request.app.state.worker, request.app.state.media_worker
+    worker.paused_until, worker.rl_streak = 0, 0
+    media.paused_until = 0
+    media.deferred.clear()
 
 
 @router.delete("/secrets/{provider}", status_code=204)

@@ -10,7 +10,7 @@ from .claude_cli import ClaudeCodeCLIProvider
 from .null import NullProvider
 from .ollama import OllamaProvider
 from .openai_compat import OpenAICompatibleProvider
-from .secrets_store import SecretStore
+from .secrets_store import SecretStore, SecretStoreError
 
 ProviderName = Literal["off", "claude_cli", "anthropic", "openai_compat", "gemini", "openrouter", "ollama"]
 
@@ -42,6 +42,13 @@ class LLMSettings(BaseModel):
         return v
 
 
+def _key(secrets: SecretStore, provider: str) -> str | None:
+    try:
+        return secrets.get(provider)
+    except SecretStoreError as e:  # a ProviderError, so callers report it and back off instead of crashing
+        raise NotConfigured(f"Could not read the API key: {e}.") from None
+
+
 def build_provider(s: LLMSettings, secrets: SecretStore) -> LLMProvider:
     t = s.timeout_seconds
     match s.provider:
@@ -50,12 +57,12 @@ def build_provider(s: LLMSettings, secrets: SecretStore) -> LLMProvider:
         case "claude_cli":
             return ClaudeCodeCLIProvider(model=s.model or "haiku", timeout=t)
         case "anthropic":
-            return AnthropicAPIProvider(api_key=secrets.get("anthropic"), model=s.model, timeout=t, base_url=s.base_url or None)
+            return AnthropicAPIProvider(api_key=_key(secrets, "anthropic"), model=s.model, timeout=t, base_url=s.base_url or None)
         case "openai_compat":
-            return OpenAICompatibleProvider(base_url=s.base_url, api_key=secrets.get("openai_compat"), model=s.model, timeout=t)
+            return OpenAICompatibleProvider(base_url=s.base_url, api_key=_key(secrets, "openai_compat"), model=s.model, timeout=t)
         case "gemini" | "openrouter":
             base, model = HOSTED[s.provider]
-            if not (key := secrets.get(s.provider)):
+            if not (key := _key(secrets, s.provider)):
                 raise NotConfigured("Store an API key for this provider first.")
             return OpenAICompatibleProvider(base_url=base, api_key=key, model=s.model or model, timeout=t, name=s.provider)
         case "ollama":

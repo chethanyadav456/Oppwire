@@ -110,3 +110,30 @@ test('stop() disconnects the observer and ends the sweep', () => {
   runTimers();
   assert.equal(timers.length, 0);
 });
+
+test('a failed node that keeps mutating is counted as failed once, and not at all once it parses', () => {
+  const a = add('a', 'data-bad="1"');
+  const s = make();
+  for (let i = 0; i < 8; i++) runTimers();
+  assert.equal(s.stats().failed, 1);
+  FakeMO.last.fire(a); // an ad or placeholder updating itself
+  for (let i = 0; i < 8; i++) runTimers();
+  assert.equal(s.stats().failed, 1, 'one unparseable node is one failure, however often it changes');
+  delete a.dataset.bad;
+  FakeMO.last.fire(a); runTimers();
+  assert.deepEqual(s.stats(), { seen: 1, parsed: 1, failed: 0 });
+});
+
+test('a post whose video player mounts after the first scan is sent once more with the video', () => {
+  const video = { ...extractor, parse: (node) => ({ ...extractor.parse(node), media: node.dataset.video ? [{ type: 'video', url: 'https://video.example/v.mp4' }] : [] }) };
+  const a = add('a');
+  const s = make({ extractor: video });
+  assert.equal(sent.length, 1);
+  a.dataset.video = '1';
+  FakeMO.last.fire(a); runTimers();
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].media[0].type, 'video');
+  FakeMO.last.fire(a); runTimers();
+  assert.equal(sent.length, 2, 'not sent a third time');
+  assert.equal(s.stats().parsed, 1, 'still one post');
+});

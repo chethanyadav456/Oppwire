@@ -37,3 +37,9 @@ def test_posts_listing_includes_media_text_and_status(client, admin, dev):
     client.post("/ingest", json={"posts": [make_post()]}, headers=dev)
     item = client.get("/admin/posts", headers=admin).json()["items"][0]
     assert item["media_text"] is None and item["media_status"] is None
+
+
+def test_saving_settings_clears_posts_deferred_for_ai(client, admin, app):
+    app.state.media_worker.deferred.add("some-post")
+    assert client.put("/admin/settings/media", json={"reader": "tesseract"}, headers=admin).status_code == 200
+    assert app.state.media_worker.deferred == set()

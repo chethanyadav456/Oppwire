@@ -77,3 +77,45 @@ test('a "running" state left over from a previous browser session is cleared on 
   await sched.onBrowserStart();
   assert.equal((await sched.getRun()).state, 'stopped');
 });
+
+test('the run is stored as running before its window opens, so an early first tab still says hello', async () => {
+  let stateWhenOpened;
+  chrome.windows.create = async ({ url }) => {
+    stateWhenOpened = (await sched.getRun())?.state;
+    opened.push(url);
+    return { id: 7, tabs: [{ id: ++nextTab }] };
+  };
+  await sched.startRun();
+  assert.equal(stateWhenOpened, 'running');
+  assert.equal((await sched.hello(101)).active, true);
+});
+
+test('a tab closed by the user moves on, and closing the window stops the run', async () => {
+  await sched.startRun();
+  await sched.onTabRemoved(999, { isWindowClosing: false });
+  assert.deepEqual(opened, ['https://x.com/home'], 'a tab outside the run changes nothing');
+  await sched.onTabRemoved(101, { isWindowClosing: false });
+  assert.equal(opened.at(-1), 'https://www.youtube.com/');
+  assert.equal((await sched.getRun()).results.x.reason, 'tab closed');
+  await sched.onTabRemoved(102, { isWindowClosing: true });
+  const run = await sched.getRun();
+  assert.equal(run.state, 'stopped');
+  assert.equal(run.reason, 'window closed');
+});
+
+test('a window closed between sites stops the run instead of failing every queued site', async () => {
+  await setSettings({ auto: { sites: { instagram: { enabled: true, target: 3 } } } });
+  await sched.startRun();
+  let tries = 0;
+  chrome.tabs.create = async () => { tries++; throw new Error('No window with id: 7.'); };
+  chrome.windows.get = async () => { throw new Error('No window with id: 7.'); };
+  await sched.finishSite(101, 'target reached', 2);
+  const run = await sched.getRun();
+  assert.equal(tries, 1, 'the dead window is not tried again for the remaining sites');
+  assert.equal(run.state, 'stopped');
+  assert.equal(run.reason, 'window closed');
+  assert.deepEqual(opened, ['https://www.instagram.com/']);
+  assert.match(run.results.x.reason, /could not open tab/);
+  assert.deepEqual(run.results.youtube, { collected: 0, status: 'stopped', reason: 'window closed' });
+  assert.equal(alarms.has(sched.TIMEOUT_ALARM), false);
+});

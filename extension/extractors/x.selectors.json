@@ -1,5 +1,6 @@
 {
   "postNode": "article",
+  "quoteFrame": "[role='link']",
   "text": "[data-testid='tweetText'], [id$='-text']",
   "user": "[data-testid='User-Name'], [id$='-author']",
   "time": "time[datetime], a[id$='-time']",

@@ -119,7 +119,9 @@ export function Shell() {
   }
 
   const needs = open.filter((p) => p.deadline && p.priority >= 3).length;
-  const screen = { today: <Today go={go} />, feed: <Feed />, calendar: <Calendar />, saved: <Feed isSavedOnly />, sources: <Sources />, ai: <AiSettings />, prefs: <Preferences />, onboarding: null }[route];
+  // Counted from the posts the Saved screen can show, so dismissed, blocked or hidden-source posts are left out.
+  const saved = all.filter((p) => store.flags[p.id]?.saved).length;
+  const screen = { today: <Today go={go} />, feed: <Feed key="feed" />, calendar: <Calendar />, saved: <Feed key="saved" isSavedOnly />, sources: <Sources />, ai: <AiSettings />, prefs: <Preferences />, onboarding: null }[route];
   const panel = selected && sel.detailOpen;
 
   return (
@@ -132,7 +134,7 @@ export function Shell() {
         <nav className={`sidebar${collapsed ? ' sidebar--collapsed' : ''}`} aria-label="Main">
           <div className="sidebar__logo"><img src={collapsed ? symbol : theme === 'dark' ? logoDark : logoLight} alt="Oppwire" /></div>
           {NAV.map((n) => <NavItem key={n.route} icon={n.icon} label={n.label} isCollapsed={collapsed} isActive={route === n.route}
-            count={n.route === 'today' && needs ? needs : n.route === 'saved' ? Object.values(store.flags).filter((f) => f.saved).length || undefined : undefined} onClick={() => go(n.route)} />)}
+            count={n.route === 'today' && needs ? needs : n.route === 'saved' ? saved || undefined : undefined} onClick={() => go(n.route)} />)}
           <div className="sidebar__gap" />
           {NAV_LOWER.map((n) => <NavItem key={n.route} icon={n.icon} label={n.label} isCollapsed={collapsed} isActive={route === n.route} onClick={() => go(n.route)} />)}
         </nav>
@@ -154,6 +156,7 @@ export function Shell() {
             <div className={`detail-slot${wide ? '' : ' detail-slot--overlay'}`}>
               <DetailPanel ref={detailRef} key={selected.id} post={detailPost(selected, store.flags[selected.id])} isOverlay={!wide} onClose={sel.closeDetail}
                 onOpen={() => void openOriginal(selected.url)} onSave={() => act.save(selected)} onDone={() => act.done(selected)} onDismiss={() => act.dismiss(selected)}
+                onNotesChange={(notes) => store.setFlag(selected.id, { notes })}
                 onCorrect={(category) => { store.correct(selected.id, category); store.toast({ title: 'Category updated', tone: 'ok' }); }}
                 onReclassify={() => { (store.mode === 'live' ? backend.reclassifyPost(selected.id) : Promise.resolve()).then(() => store.toast({ title: 'Reclassify queued', body: 'This post will be ranked again on the next batch.' })).catch((e: Error) => store.toast({ title: 'Could not reclassify', body: e.message, tone: 'error' })); }} />
             </div>

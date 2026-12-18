@@ -251,3 +251,33 @@ async def test_a_broken_learner_does_not_stop_the_provider(ctx):
     ctx.configure()
     await ctx.worker.run_once()
     assert ctx.provider.batches
+
+
+async def test_a_locked_keychain_pauses_instead_of_crashing(ctx, memory_keyring, monkeypatch):
+    from keyring.errors import KeyringError
+
+    def locked(*a):
+        raise KeyringError("locked")
+
+    (a,) = ctx.ingest(HIRING)
+    ctx.worker.build = __import__("oppwire.llm.registry", fromlist=["build_provider"]).build_provider
+    ctx.configure(provider="gemini")
+    monkeypatch.setattr(memory_keyring, "get_password", locked)
+    assert (await ctx.worker.run_once())["skipped"] == "not_configured"
+    assert "keychain" in ctx.worker.last_error and ctx.worker.paused_until > ctx.clock[0]
+    assert not [r for r in ctx.rows(a) if r.error]
+
+
+async def test_saving_an_api_key_clears_a_pause(ctx):
+    ctx.ingest(HIRING)
+    ctx.configure()
+    ctx.provider.fail = NotAuthenticated("x")
+    await ctx.worker.run_once()
+    media = ctx.app.state.media_worker
+    ctx.worker.rl_streak, media.paused_until = 3, ctx.clock[0] + 300
+    media.deferred.add("some-post")
+    assert ctx.worker.paused_until > ctx.clock[0]
+    r = ctx.client.put("/admin/secrets/gemini", json={"api_key": "k"}, headers=ctx.admin)
+    assert r.status_code == 204
+    assert (ctx.worker.paused_until, ctx.worker.rl_streak, media.paused_until) == (0, 0, 0)
+    assert media.deferred == set()

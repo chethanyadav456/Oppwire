@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import { setStatus, getStatus } from '../lib/settings.js';
 import { installChrome, loadHtml } from './helpers.js';
 
+let refresh; // the popup's 5-second render
+
 async function openPopup(name) {
   const data = installChrome();
   data.autorun = { state: 'done', results: { x: { status: 'done', collected: 3 } } };
@@ -11,7 +13,7 @@ async function openPopup(name) {
   globalThis.document = window.document;
   globalThis.matchMedia = () => ({ matches: false });
   globalThis.fetch = async () => { throw new Error('offline'); };
-  globalThis.setInterval = () => 0;
+  globalThis.setInterval = (fn) => { refresh = fn; return 0; };
 
   await import(`../popup/popup.js?${name}`);
   const status = () => window.document.getElementById('auto-status').textContent;
@@ -57,4 +59,19 @@ test('concurrent health and flush patches retain both updates', async (t) => {
   const flush = { authFailed: true, failures: 2, backoffUntil: 5000, lastFlushAt: 1000 };
   await Promise.all([setStatus(flush), setStatus({ backend: 'down' })]);
   assert.deepEqual(await getStatus(), { ...flush, backend: 'down', lastError: null });
+});
+
+test('the 5-second refresh keeps a port being typed and reuses the site switches', async () => {
+  const doc = await openPopup('refresh');
+  const port = doc.getElementById('port');
+  const boxes = [...doc.querySelectorAll('#sites input')];
+  assert.equal(boxes.length, 4);
+  boxes[0].focus();
+  await refresh();
+  assert.deepEqual([...doc.querySelectorAll('#sites input')], boxes, 'switches are updated in place, not rebuilt');
+  assert.equal(doc.activeElement, boxes[0], 'keyboard focus stays on the switch');
+  port.focus();
+  port.value = '4800';
+  await refresh();
+  assert.equal(port.value, '4800', 'a refresh must not overwrite what is being typed');
 });

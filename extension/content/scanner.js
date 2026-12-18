@@ -37,16 +37,24 @@ export function createScanner({
       const { post, error } = tryParse(node);
       if (!post) {
         st.attempts++;
-        if (st.attempts >= MAX_ATTEMPTS && !st.failed) { st.failed = true; st.reason = error ?? NO_ID; stats.failed++; emit(node, 'failed', { reason: st.reason }); }
+        if (st.attempts >= MAX_ATTEMPTS && !st.failed) {
+          st.failed = true; st.reason = error ?? NO_ID;
+          if (!st.counted) { st.counted = true; stats.failed++; } // a node that fails again after a mutation is still one failed node
+          emit(node, 'failed', { reason: st.reason });
+        }
         else if (!st.failed) emit(node, 'detected', { reason: error ?? `Waiting for content (attempt ${st.attempts})` });
         continue;
       }
       st.parsed = true; st.post = post;
+      if (st.counted) { st.counted = false; stats.failed--; } // it parsed after all
       emit(node, 'parsed', { post });
       const key = `${post.source}:${post.native_id}:${post.extractor_version}`;
-      if (seenKeys.has(key)) continue;
+      // Mirrors queue.js: a player that mounts after the first scan has to get the post through once more.
+      const video = post.media?.some((m) => m.type === 'video') ? `${key}:video` : null;
+      if (seenKeys.has(video ?? key)) continue;
+      if (!seenKeys.has(key)) stats.parsed++;
       seenKeys.add(key);
-      stats.parsed++;
+      if (video) seenKeys.add(video);
       out.push(post);
     }
     if (out.length) send(out);
