@@ -22,6 +22,7 @@ import { openOriginal, usePostActions } from './actions';
 import { useVisiblePosts } from './hooks';
 import type { Route } from './routes';
 import { useSelection } from './selection';
+import { useNotifications } from './useNotifications';
 import { useUpdate } from './useUpdate';
 import { useKeymap } from './useKeymap';
 
@@ -48,6 +49,7 @@ export function Shell() {
   const sel = useSelection();
   const act = usePostActions();
   const update = useUpdate();
+  useNotifications();
   const selected = all.find((p) => p.id === sel.selectedId) ?? null;
 
   const go = (r: Route) => { sel.select(null); sel.closeDetail(); setRoute(r); };

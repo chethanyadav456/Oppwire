@@ -1,13 +1,17 @@
 import { useState } from 'react';
 import { useStore } from '../data/store';
+import { NOTIFY_DEFAULTS, type NotifySettings } from '../app/useNotifications';
+import { getSetting, setSetting } from '../lib/settings';
 import { matchesRule } from '../lib/rank';
 import { useTheme, type ThemePref } from '../lib/theme';
-import { BoostRule, Button, ChipInput, Dialog, EmptyState, RadioGroup, Slider, TextField } from '../ui';
+import { BoostRule, Button, ChipInput, Dialog, EmptyState, RadioGroup, Select, Slider, Switch, TextField } from '../ui';
 
 export function Preferences() {
   const { prefs, setPrefs, rules, setRules, posts, mode } = useStore();
   const { pref, setPref } = useTheme();
   const [adding, setAdding] = useState(false);
+  const [notify, setNotify] = useState<NotifySettings>(() => ({ ...NOTIFY_DEFAULTS, ...getSetting('notify', NOTIFY_DEFAULTS) }));
+  const setN = (n: Partial<NotifySettings>) => { const next = { ...notify, ...n }; setNotify(next); setSetting('notify', next); };
   const week = posts.filter((p) => Date.now() - Date.parse(p.seenAt) < 7 * 86_400_000);
   const field = (key: keyof typeof prefs) => ({ value: prefs[key], onChange: (v: string[]) => setPrefs({ ...prefs, [key]: v }) });
   return (
@@ -43,6 +47,16 @@ export function Preferences() {
           </div>
         ) : <EmptyState icon="sliders-horizontal" title="No boost rules">Rules raise or lower a post's priority when its text matches.</EmptyState>}
         <p className="body-sm screen__sub">Rules change priority right away. Keywords, topics, locations and roles guide the classifier for new posts (first 20 combined).</p>
+      </section>
+
+      <section className="section" aria-label="Notifications">
+        <h2 className="overline">Notifications</h2>
+        <div className="panel panel--pad form">
+          <Switch label="Desktop notifications" isChecked={notify.on} onChange={(on) => setN({ on })} />
+          <Select label="Minimum priority" selected={[String(notify.minPriority)]} onChange={([v]) => setN({ minPriority: Number(v) })} options={[2, 3, 4, 5].map((n) => ({ value: String(n), label: `P${n} and above` }))} />
+          <Select label="Deadline warning" selected={[String(notify.leadHours)]} onChange={([v]) => setN({ leadHours: Number(v) })} options={[[3, '3 hours'], [24, '1 day'], [72, '3 days'], [168, '1 week']].map(([h, l]) => ({ value: String(h), label: `${l} before` }))} />
+          <p className="body-sm">Applies to new posts and deadlines at or above the minimum priority. Each post notifies once. Closing the window keeps Oppwire running in the tray so these still arrive.</p>
+        </div>
       </section>
 
       <section className="section" aria-label="Appearance">

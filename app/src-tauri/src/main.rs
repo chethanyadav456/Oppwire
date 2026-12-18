@@ -8,7 +8,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde::Serialize;
-use tauri::{Manager, RunEvent, State};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::TrayIconBuilder;
+use tauri::{Manager, RunEvent, State, WindowEvent};
 
 const TOKEN_PREFIX: &str = "OPPWIRE_ADMIN_TOKEN=";
 const ERROR_PREFIX: &str = "OPPWIRE_ERROR=";
@@ -131,6 +133,13 @@ fn spawn_backend(port: u16, phase: Arc<Mutex<Phase>>, child_slot: Arc<Mutex<Opti
     });
 }
 
+fn show_main(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
 fn main() {
     let port = std::env::var("OPPWIRE_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(DEFAULT_PORT);
     let backend = Backend {
@@ -146,18 +155,44 @@ fn main() {
         && (!cfg!(target_os = "linux") || std::env::var_os("APPIMAGE").is_some());
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_process::init());
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_notification::init());
     if updates {
         builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     }
     builder
         .manage(backend)
+        .setup(|app| {
+            // Closing the window only hides it: the app keeps running so notifications still arrive. Quit lives in the tray.
+            let open = MenuItem::with_id(app, "open", "Open Oppwire", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+            let mut tray = TrayIconBuilder::new()
+                .menu(&Menu::with_items(app, &[&open, &quit])?)
+                .on_menu_event(|app, e| match e.id.as_ref() {
+                    "open" => show_main(app),
+                    _ => app.exit(0),
+                });
+            if let Some(icon) = app.default_window_icon() {
+                tray = tray.icon(icon.clone());
+            }
+            tray.build(app)?;
+            Ok(())
+        })
+        .on_window_event(|w, e| {
+            if let WindowEvent::CloseRequested { api, .. } = e {
+                api.prevent_close();
+                let _ = w.hide();
+            }
+        })
         .invoke_handler(tauri::generate_handler![backend_info, start_backend, stop_backend])
         .build(context)
         .expect("error while building Oppwire")
         .run(|app, event| {
-            if let RunEvent::Exit = event {
-                stop(&app.state::<Backend>().child);
+            match event {
+                RunEvent::Exit => stop(&app.state::<Backend>().child),
+                #[cfg(target_os = "macos")]
+                RunEvent::Reopen { .. } => show_main(app), // Dock click while hidden
+                _ => {}
             }
         });
 }
