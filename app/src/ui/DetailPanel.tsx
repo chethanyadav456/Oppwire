@@ -62,7 +62,7 @@ export const DetailPanel = forwardRef<HTMLElement, DetailPanelProps>(function De
         {post.title ? <h2 className="ow-detail__title">{post.title}</h2> : null}
         <div className="ow-card__meta">
           <CategoryChip category={post.category} />
-          {post.daysLeft != null || post.hoursLeft != null ? <DeadlineChip daysLeft={post.daysLeft} hoursLeft={post.hoursLeft} verb={post.deadlineVerb} date={post.date} /> : null}
+          {post.daysLeft != null || post.hoursLeft != null || post.minutesLeft != null ? <DeadlineChip daysLeft={post.daysLeft} hoursLeft={post.hoursLeft} minutesLeft={post.minutesLeft} verb={post.deadlineVerb} date={post.date} /> : null}
           {post.date ? <span className="ow-detail__date">{post.date}</span> : null}
         </div>
       </div>

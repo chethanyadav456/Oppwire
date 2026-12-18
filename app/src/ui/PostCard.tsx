@@ -53,7 +53,7 @@ export function PostCard(p: PostCardProps) {
       <p className="ow-card__summary">{p.summary}</p>
       <div className="ow-card__meta">
         <CategoryChip category={p.category} />
-        {p.daysLeft != null || p.hoursLeft != null ? <DeadlineChip daysLeft={p.daysLeft} hoursLeft={p.hoursLeft} verb={p.deadlineVerb} /> : null}
+        {p.daysLeft != null || p.hoursLeft != null || p.minutesLeft != null ? <DeadlineChip daysLeft={p.daysLeft} hoursLeft={p.hoursLeft} minutesLeft={p.minutesLeft} verb={p.deadlineVerb} /> : null}
         {(p.tags ?? []).map((t) => <Tag key={t}>{t}</Tag>)}
       </div>
     </article>

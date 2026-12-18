@@ -4,7 +4,7 @@ import { DeadlineChip } from './DeadlineChip';
 import { SourceGlyph } from './SourceGlyph';
 import type { AgendaRowProps } from './types';
 
-export function AgendaRow({ date, time, title, category, source, location, daysLeft, hoursLeft, verb, isSelected: selected, onSelect }: AgendaRowProps) {
+export function AgendaRow({ date, time, title, category, source, location, daysLeft, hoursLeft, minutesLeft, verb, isSelected: selected, onSelect }: AgendaRowProps) {
   return (
     <button
       type="button"
@@ -23,7 +23,7 @@ export function AgendaRow({ date, time, title, category, source, location, daysL
           {location ? <span className="ow-agenda__loc">{location}</span> : null}
         </span>
       </div>
-      {daysLeft != null ? <DeadlineChip daysLeft={daysLeft} hoursLeft={hoursLeft} verb={verb} /> : null}
+      {daysLeft != null || hoursLeft != null || minutesLeft != null ? <DeadlineChip daysLeft={daysLeft} hoursLeft={hoursLeft} minutesLeft={minutesLeft} verb={verb} /> : null}
     </button>
   );
 }

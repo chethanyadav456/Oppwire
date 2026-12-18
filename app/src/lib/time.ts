@@ -9,12 +9,13 @@ export function relAgo(iso: string | null | undefined, now = Date.now()): string
   return `${Math.floor(h / 24)}d`;
 }
 
-/** Whole days and leftover hours until `iso`; negative days once past. */
-export function until(iso: string | null | undefined, now = Date.now()): { daysLeft: number; hoursLeft: number } | null {
+/** Whole days and leftover hours until `iso` (plus `minutesLeft` under 1h); negative days once past. */
+export function until(iso: string | null | undefined, now = Date.now()): { daysLeft: number; hoursLeft: number; minutesLeft?: number } | null {
   if (!iso) return null;
   const ms = Date.parse(iso) - now;
   if (Number.isNaN(ms)) return null;
   if (ms < 0) return { daysLeft: -1, hoursLeft: 0 };
+  if (ms < 3_600_000) return { daysLeft: 0, hoursLeft: 0, minutesLeft: Math.max(1, Math.floor(ms / 60_000)) };
   const hours = Math.floor(ms / 3_600_000);
   return { daysLeft: Math.floor(hours / 24), hoursLeft: hours % 24 };
 }

@@ -168,7 +168,7 @@ export function Calendar() {
               {g.posts.map((p) => {
                 const d = until(p.deadline);
                 return <AgendaRow key={p.id} date={new Date(p.deadline!).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })} time={clockTime(p.deadline!)}
-                  title={p.title ?? p.summary} category={p.category} source={p.source} location={p.location} daysLeft={d?.daysLeft} hoursLeft={d?.hoursLeft} verb={p.deadlineVerb}
+                  title={p.title ?? p.summary} category={p.category} source={p.source} location={p.location} daysLeft={d?.daysLeft} hoursLeft={d?.hoursLeft} minutesLeft={d?.minutesLeft} verb={p.deadlineVerb}
                   isSelected={sel.selectedId === p.id} onSelect={() => pick(p)} />;
               })}
             </section>

@@ -8,13 +8,13 @@ export function cardProps(p: Post, f: PostFlags = {/* empty */}): Omit<PostCardP
   const d = left(p);
   return {
     source: p.source, author: p.author, seenAgo: relAgo(p.seenAt), title: p.title, summary: p.summary, category: p.category, priority: p.priority,
-    daysLeft: d?.daysLeft, hoursLeft: d?.hoursLeft, deadlineVerb: p.deadlineVerb, tags: p.tags.slice(0, 3), isNew: !f.seen, isSaved: !!f.saved,
+    daysLeft: d?.daysLeft, hoursLeft: d?.hoursLeft, minutesLeft: d?.minutesLeft, deadlineVerb: p.deadlineVerb, tags: p.tags.slice(0, 3), isNew: !f.seen, isSaved: !!f.saved,
   };
 }
 
 export function feedRow(p: Post, f: PostFlags = {/* empty */}): FeedRow {
   const d = left(p);
-  return { id: p.id, source: p.source, author: p.author, summary: p.summary, category: p.category, priority: p.priority, daysLeft: d?.daysLeft, hoursLeft: d?.hoursLeft, deadlineVerb: p.deadlineVerb, seenAgo: relAgo(p.seenAt), isNew: !f.seen };
+  return { id: p.id, source: p.source, author: p.author, summary: p.summary, category: p.category, priority: p.priority, daysLeft: d?.daysLeft, hoursLeft: d?.hoursLeft, minutesLeft: d?.minutesLeft, deadlineVerb: p.deadlineVerb, seenAgo: relAgo(p.seenAt), isNew: !f.seen };
 }
 
 export function detailPost(p: Post, f: PostFlags = {/* empty */}): DetailPost {
@@ -22,7 +22,7 @@ export function detailPost(p: Post, f: PostFlags = {/* empty */}): DetailPost {
   const c = p.classifier;
   return {
     source: p.source, author: p.author, seenAgo: relAgo(p.seenAt), title: p.title, summary: p.summary, category: p.category, priority: p.priority,
-    daysLeft: d?.daysLeft, hoursLeft: d?.hoursLeft, deadlineVerb: p.deadlineVerb, isSaved: !!f.saved, date: p.deadline ? absDate(p.deadline) : undefined,
+    daysLeft: d?.daysLeft, hoursLeft: d?.hoursLeft, minutesLeft: d?.minutesLeft, deadlineVerb: p.deadlineVerb, isSaved: !!f.saved, date: p.deadline ? absDate(p.deadline) : undefined,
     original: p.text, mediaText: p.mediaText || undefined, mediaFailed: p.mediaStatus === 'failed', videoText: p.videoText || undefined, videoFrom: p.videoSource ?? undefined, videoFailed: p.videoStatus === 'failed', media: p.media.length ? p.media : undefined, notes: f.notes,
     why: c ? {
       matched: c.matched, boosts: c.boosts, taste: c.taste,

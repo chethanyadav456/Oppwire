@@ -21,10 +21,10 @@ export interface SourceGlyphProps { source: Source; hasName?: boolean; }
 export interface CategoryChipProps { category: Category; count?: number; }
 export interface TagProps { children: ReactNode; }
 export interface PriorityBarsProps { value: 0 | 1 | 2 | 3 | 4 | 5; isValueShown?: boolean; }
-export interface DeadlineChipProps { daysLeft?: number; hoursLeft?: number; verb?: 'Closes' | 'Starts'; date?: string; }
+export interface DeadlineChipProps { daysLeft?: number; hoursLeft?: number; minutesLeft?: number; verb?: 'Closes' | 'Starts'; date?: string; }
 export interface PostCardProps {
   source: Source; author: string; seenAgo?: string; title?: string; summary?: string; category: Category;
-  priority: 1 | 2 | 3 | 4 | 5; daysLeft?: number; hoursLeft?: number; deadlineVerb?: 'Closes' | 'Starts';
+  priority: 1 | 2 | 3 | 4 | 5; daysLeft?: number; hoursLeft?: number; minutesLeft?: number; deadlineVerb?: 'Closes' | 'Starts';
   tags?: string[]; isNew?: boolean; isSaved?: boolean; isCompact?: boolean;
   state?: 'default' | 'hover' | 'selected' | 'dismissed';
   onSelect?: () => void; onOpen?: () => void; onSave?: () => void; onDismiss?: () => void; onDone?: () => void; onUndo?: () => void;
@@ -50,7 +50,7 @@ export interface TabsProps { items: { value: string; label: string; count?: numb
 export interface SelectOption { value: string; label: string; meta?: string | number; leading?: ReactNode; }
 export interface SelectProps { label: string; options: SelectOption[]; isMultiple?: boolean; selected?: string[]; defaultSelected?: string[]; onChange?: (v: string[]) => void; valueLabel?: string; icon?: IconName; isDefaultOpen?: boolean; }
 export interface FilterChipProps { children: ReactNode; icon?: IconName; isPressed?: boolean; isDefaultPressed?: boolean; onChange?: (on: boolean) => void; }
-export interface FeedRow { id?: string; source: Source; author: string; summary: string; category: Category; priority: 1 | 2 | 3 | 4 | 5; daysLeft?: number; hoursLeft?: number; deadlineVerb?: 'Closes' | 'Starts'; seenAgo: string; isNew?: boolean; dismissed?: boolean; }
+export interface FeedRow { id?: string; source: Source; author: string; summary: string; category: Category; priority: 1 | 2 | 3 | 4 | 5; daysLeft?: number; hoursLeft?: number; minutesLeft?: number; deadlineVerb?: 'Closes' | 'Starts'; seenAgo: string; isNew?: boolean; dismissed?: boolean; }
 export interface FeedTableProps { rows: FeedRow[]; selectedIndex?: number; onSelect?: (i: number) => void; density?: 'dense' | 'comfortable'; }
 export interface TooltipProps { content: ReactNode; kbd?: string; side?: 'top' | 'bottom'; isOpen?: boolean; children: ReactNode; }
 export interface SliderProps { label: string; min?: number; max?: number; step?: number; value?: number; defaultValue?: number; onChange?: (v: number) => void; format?: (v: number) => string; hint?: string; isDisabled?: boolean; }
@@ -59,7 +59,7 @@ export interface CalendarCellProps {
   day: number; events?: CalendarEvent[]; isToday?: boolean; isSelected?: boolean; isOutside?: boolean; maxEvents?: number;
   isFocused?: boolean; isExpanded?: boolean; onSelectEvent?: (index: number) => void; onExpand?: () => void;
 }
-export interface AgendaRowProps { date: string; time?: string; title: string; category: Category; source?: Source; location?: string; daysLeft?: number; hoursLeft?: number; verb?: 'Closes' | 'Starts'; isSelected?: boolean; onSelect?: () => void; }
+export interface AgendaRowProps { date: string; time?: string; title: string; category: Category; source?: Source; location?: string; daysLeft?: number; hoursLeft?: number; minutesLeft?: number; verb?: 'Closes' | 'Starts'; isSelected?: boolean; onSelect?: () => void; }
 export interface PairingCodeProps { code: string; secondsLeft?: number; totalSeconds?: number; steps?: string[]; onCopy?: () => void; onRegenerate?: () => void; }
 export interface StepperProps { steps: string[]; current: number; }
 export interface CommandItem { label: string; icon?: IconName; source?: Source; hint?: string; kbd?: string; /** App addition: runs when the item is chosen (Enter or click). */ onRun?: () => void; }

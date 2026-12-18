@@ -25,7 +25,7 @@ export function FeedTable({ rows, selectedIndex, onSelect, density }: FeedTableP
             <td className="ow-table__post">{r.isNew ? <span className="ow-sr">New. </span> : null}<span className="ow-table__author">{r.author}</span><span className="ow-table__summary">{r.summary}</span></td>
             <td><CategoryChip category={r.category} /></td>
             <td><PriorityBars value={r.priority} /></td>
-            <td>{r.daysLeft != null || r.hoursLeft != null ? <DeadlineChip daysLeft={r.daysLeft} hoursLeft={r.hoursLeft} verb={r.deadlineVerb} /> : <span className="ow-table__none">—</span>}</td>
+            <td>{r.daysLeft != null || r.hoursLeft != null || r.minutesLeft != null ? <DeadlineChip daysLeft={r.daysLeft} hoursLeft={r.hoursLeft} minutesLeft={r.minutesLeft} verb={r.deadlineVerb} /> : <span className="ow-table__none">—</span>}</td>
             <td className="ow-table__num">{r.seenAgo}</td>
           </tr>
         ))}
