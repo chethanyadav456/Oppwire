@@ -63,6 +63,7 @@ class Learner:
         retrain = stamp != self.stamp or self.category_head is None
         if retrain:
             self._train(db)
+            db.rollback()  # discard the read snapshot if another session committed during training
         only = None if retrain else new  # None means every post
         if retrain and self.taste_head is None:
             self._clear_taste(db)  # including posts that have no vector at the moment

@@ -78,6 +78,24 @@ def test_correction_teaches_similar_posts(ctx):
     assert (row.category, row.provider, row.model, row.priority) == ("event", "builtin", "fake", 3)
 
 
+def test_feedback_committed_during_training_survives_rescore(ctx, monkeypatch):
+    pid = ctx.add("meetup rsvp join evening")
+    train = ctx.learner._train
+
+    def train_with_feedback(db):
+        # Python 3.12's legacy sqlite3 mode doesn't start a transaction for SELECT.
+        # Pin a WAL snapshot for the training reads before the other session writes.
+        db.connection().exec_driver_sql("BEGIN")
+        train(db)
+        ctx.send(pid, saved=True)
+
+    with monkeypatch.context() as m:
+        m.setattr(ctx.learner, "_train", train_with_feedback)
+        assert ctx.step()["rescored"] == 1
+    assert ctx.current(pid).model == "fake"
+    assert ctx.step()["retrained"]  # the new feedback was not in the training snapshot
+
+
 def test_hard_rules_beat_the_model(ctx):
     pid = ctx.add("GIVEAWAY hiring engineer role apply, follow me")
     ctx.step()
