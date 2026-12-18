@@ -1,3 +1,6 @@
+import base64
+
+import pytest
 from sqlalchemy import select
 
 from conftest import make_post
@@ -28,6 +31,14 @@ def test_keyset_pagination_covers_everything_once(client, dev, admin):
         if not cursor:
             break
     assert len(seen) == len(set(seen)) == 13
+
+
+@pytest.mark.parametrize("timestamp", ["2026-01-01", "2026-01-01T00:00:00"])
+def test_cursor_requires_timezone(client, admin, timestamp):
+    cursor = base64.urlsafe_b64encode(f"{timestamp}|id".encode()).decode()
+    response = client.get("/admin/posts", params={"cursor": cursor}, headers=admin)
+    assert response.status_code == 400
+    assert response.json()["detail"] == "bad cursor"
 
 
 def test_filters(client, dev, admin, app):

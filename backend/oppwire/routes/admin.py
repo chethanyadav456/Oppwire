@@ -38,7 +38,10 @@ def _enc(ts: datetime, pid: str) -> str:
 def _dec(cursor: str) -> tuple[datetime, str]:
     try:
         ts, pid = base64.urlsafe_b64decode(cursor.encode()).decode().split("|", 1)
-        return datetime.fromisoformat(ts), pid
+        dt = datetime.fromisoformat(ts)
+        if dt.tzinfo is None:
+            raise ValueError("naive datetime")
+        return dt, pid
     except ValueError:
         raise HTTPException(400, "bad cursor") from None
 
