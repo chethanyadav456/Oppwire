@@ -35,7 +35,12 @@ export async function getStatus() {
   return { ...STATUS_DEFAULT, ...(await store().get('status')).status };
 }
 export async function setStatus(patch) {
-  const next = { ...(await getStatus()), ...patch };
-  await store().set({ status: next });
-  return next;
+  // Popup health checks and worker flushes patch the same storage entry.
+  const update = async () => {
+    const next = { ...(await getStatus()), ...patch };
+    await store().set({ status: next });
+    return next;
+  };
+  const locks = globalThis.navigator?.locks;
+  return locks ? locks.request('oppwire-status', update) : update();
 }

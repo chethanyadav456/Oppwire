@@ -1,6 +1,6 @@
 import { checkHealth } from '../lib/api.js';
 import { pair, unpair } from '../lib/pairing.js';
-import { flush, queuedCount } from '../lib/queue.js';
+import { queuedCount } from '../lib/queue.js';
 import { SITES, SPEEDS, getSettings, getStatus, getToken, setSettings } from '../lib/settings.js';
 
 document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
@@ -114,7 +114,11 @@ $('pair').addEventListener('click', async () => {
   try { await pair($('code').value, $('profile').value); $('code').value = ''; await refreshBadge(); } catch (e) { $('pair-msg').textContent = e.message; }
   await render();
 });
-$('flush').addEventListener('click', async () => { await flush({ force: true }); await refreshBadge(); await render(); });
+$('flush').addEventListener('click', async () => {
+  // The worker owns the upload, queue removal and badge even if this popup closes.
+  await chrome.runtime.sendMessage({ type: 'flush-now' }).catch(() => {/* empty */});
+  await render();
+});
 $('unpair').addEventListener('click', async () => { await unpair(); await refreshBadge(); await render(); });
 
 $('overlay').addEventListener('change', (e) => setSettings({ overlay: e.target.checked }));
