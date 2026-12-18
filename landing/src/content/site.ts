@@ -50,7 +50,7 @@ export const downloads = {
     mac: { os: 'macOS', label: 'macOS (Apple Silicon)', url: asset('macos-arm64.dmg') },
     macIntel: { os: 'macOS', label: 'macOS (Intel)', url: asset('macos-x64.dmg') },
     windows: { os: 'Windows', label: 'Windows', url: asset('windows-x64-setup.exe') },
-    linux: { os: 'Linux', label: 'Linux AppImage', url: asset('linux-x64.AppImage') },
+    linux: { os: 'Linux', label: 'Linux AppImage', url: asset('x86_64.AppImage') },
     deb: { os: 'Linux', label: 'Linux .deb', url: asset('linux-x64.deb') },
   },
   button: 'Download',

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { bumpVersions, checkVersions, latestJson } from './release.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const assets = ['macos-arm64.app.tar.gz', 'macos-x64.app.tar.gz', 'windows-x64-setup.exe', 'linux-x64.AppImage'];
+const assets = ['macos-arm64.app.tar.gz', 'macos-x64.app.tar.gz', 'windows-x64-setup.exe', 'x86_64.AppImage'];
 const dirWith = (names) => {
   const dir = mkdtempSync(join(tmpdir(), 'rel-'));
   for (const n of names) { writeFileSync(join(dir, `Oppwire-1.2.3-${n}`), 'x'); writeFileSync(join(dir, `Oppwire-1.2.3-${n}.sig`), `sig-of-${n}\n`); }

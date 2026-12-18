@@ -26,7 +26,7 @@
 
 Oppwire is a self-hosted desktop app that reads your social feeds and turns them into a categorised, prioritised stream of the events, opportunities and new ideas you would otherwise miss.
 
-## Screenshots
+## Oppwire screenshots
 
 The app running with its built-in sample data.
 

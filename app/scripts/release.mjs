@@ -21,7 +21,7 @@ const UPDATES = {
   'darwin-aarch64': 'macos-arm64.app.tar.gz',
   'darwin-x86_64': 'macos-x64.app.tar.gz',
   'windows-x86_64': 'windows-x64-setup.exe',
-  'linux-x86_64': 'linux-x64.AppImage',
+  'linux-x86_64': 'x86_64.AppImage',
 };
 
 export function checkVersions(tag, root) {

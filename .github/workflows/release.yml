@@ -135,6 +135,7 @@ jobs:
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           NO_STRIP: 'true' # stripping would cut off the archive packed inside the backend
+          LDAI_UPDATE_INFORMATION: gh-releases-zsync|chethanyadav456|Oppwire|latest|Oppwire-*-x86_64.AppImage.zsync # Linux: lets AppImageUpdate find updates
         run: |
           # An empty value is not the same as an unset one to the bundler.
           if [ -z "$APPLE_ID" ]; then
@@ -246,7 +247,15 @@ jobs:
             windows-*)
               take "$b/nsis/*-setup.exe" "$LABEL-setup.exe" ;;
             linux-*)
-              take "$b/appimage/*.AppImage" "$LABEL.AppImage"
+              take "$b/appimage/*.AppImage" "x86_64.AppImage"
+              # The .zsync names the file it updates to: point it at the renamed one.
+              z="$(find src-tauri . -maxdepth 6 -name '*.AppImage.zsync' -not -path '*/node_modules/*' | head -1)"
+              if [ -n "$z" ]; then
+                sed -i "s#^\(Filename\|URL\): .*#\1: Oppwire-$VERSION-x86_64.AppImage#" "$z"
+                cp "$z" "../dist/Oppwire-$VERSION-x86_64.AppImage.zsync"
+              else
+                echo "::warning::No .zsync file was produced: AppImageUpdate will not work"
+              fi
               take "$b/deb/*.deb" "$LABEL.deb" ;;
           esac
       - uses: actions/upload-artifact@v7
@@ -289,7 +298,7 @@ jobs:
         env:
           VERSION: ${{ needs.check.outputs.version }}
         run: |
-          for f in macos-arm64.dmg macos-x64.dmg windows-x64-setup.exe linux-x64.AppImage linux-x64.deb; do
+          for f in macos-arm64.dmg macos-x64.dmg windows-x64-setup.exe x86_64.AppImage linux-x64.deb; do
             cp "Oppwire-$VERSION-$f" "Oppwire-$f"
           done
       - name: Draft the release

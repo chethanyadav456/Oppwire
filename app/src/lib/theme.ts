@@ -6,7 +6,7 @@ export type Theme = 'dark' | 'light';
 
 const media = window.matchMedia('(prefers-color-scheme: dark)');
 const listeners = new Set<() => void>();
-let pref: ThemePref = getSetting<ThemePref>('theme', 'dark');
+let pref: ThemePref = getSetting<ThemePref>('theme', 'system');
 
 export const resolveTheme = (p: ThemePref): Theme => (p === 'system' ? (media.matches ? 'dark' : 'light') : p);
 
