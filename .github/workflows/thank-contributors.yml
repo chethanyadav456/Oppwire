@@ -1,0 +1,26 @@
+name: Thank contributors
+
+on:
+  pull_request_target:
+    types: [closed]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  thank:
+    # Merged PRs from anyone but the owner. Never checks out or runs PR code.
+    if: github.event.pull_request.merged && github.event.pull_request.user.login != github.repository_owner && github.event.pull_request.user.type == 'User'
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh pr comment "$PR" --repo "$REPO" --body "Merged, thank you @$AUTHOR.
+
+          Your avatar and name will be listed in the contributors section on https://oppwire.xyz after the next site deploy.
+
+          If you like Oppwire, please star the repo, share it with someone who would use it, and consider supporting the project. It helps a lot."
