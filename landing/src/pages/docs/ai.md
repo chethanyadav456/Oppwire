@@ -12,6 +12,8 @@ It always runs, on your machine. It combines keyword rules with a multilingual e
 
 It learns from you: correct a category and it remembers. After you have kept and dismissed five posts each, it also moves similar posts up or down a step.
 
+The offline classifier reads English dates like `12 March 2027` and `Mar 12, 2027` at midnight UTC. ISO dates take priority. For `12 March` without a year, it uses the year of the post, advancing one year if the date has already passed. Without a post date, it skips dates that have no year.
+
 ## Optional providers
 
 AI providers are off by default. Choose one in **AI Settings**.

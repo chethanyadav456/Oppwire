@@ -20,8 +20,39 @@ _RX = {
 }
 _NOISE = r"\b(giveaway|follow (me|for)|like and subscribe|dm me|use code|% off|promo|sponsored|swipe up|click here)\b"
 _URGENT = r"\b(deadline|apply by|closes|closing|last day|limited (seats|spots)|ends (today|tomorrow)|today only|expires)\b"
-_ISO_DATE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")  # shortcut: only ISO dates; natural-language dates are left to the LLM
+_ISO_DATE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
+_MONTHS = {
+    alias: number
+    for number, month in enumerate(
+        "january february march april may june july august september october november december".split(), 1
+    )
+    for alias in (month, month[:3])
+}
+_MONTH = "|".join(_MONTHS)
+_WRITTEN_DATE = re.compile(
+    rf"\b(?:(\d{{1,2}})[ \t]+({_MONTH})|({_MONTH})[ \t]+(\d{{1,2}}))\b"
+    r"(?:,?[ \t]+(\d{4})\b)?(?!,?[ \t]+\d)",
+)
 BASE_PRIORITY = {"opportunity": 3, "event": 3, "news": 2, "concept": 2, "noise": 1}
+
+
+def _written_deadline(text: str, posted_at: datetime | None) -> datetime | None:
+    for match in _WRITTEN_DATE.finditer(text):
+        first_day, last_month, first_month, last_day, year = match.groups()
+        month = _MONTHS[last_month or first_month]
+        day = int(first_day or last_day)
+        if year:
+            resolved_year = int(year)
+        elif posted_at:
+            # Use the post's calendar date so reclassifying it later gives the same result.
+            resolved_year = posted_at.year + int((month, day) < (posted_at.month, posted_at.day))
+        else:
+            continue
+        try:
+            return datetime(resolved_year, month, day, tzinfo=UTC)
+        except ValueError:
+            continue  # Impossible date, e.g. April 31.
+    return None
 
 
 def classify_builtin(post: PostView, prefs: UserPrefs, learned: tuple[str, float] | None = None) -> ClassificationOut:
@@ -61,6 +92,8 @@ def classify_builtin(post: PostView, prefs: UserPrefs, learned: tuple[str, float
             deadline = datetime.fromisoformat(m.group(1)).replace(tzinfo=UTC)
         except ValueError:
             log.debug("ignoring unparseable date %r in post %s", m.group(1), post.id)  # no deadline, the LLM may still find one
+    if deadline is None:
+        deadline = _written_deadline(text, post.posted_at)
     tags = [i.lower() for i in prefs.interests if i.strip() and i.lower() in text][:5]
     summary = re.sub(r"\s+", " ", post.text).strip()[:200]
     return ClassificationOut(id=post.id, summary=summary, category=category, priority=min(priority, 5),

@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 import pytest
 
 from oppwire.llm.base import PostView, UserPrefs
@@ -47,3 +49,33 @@ def test_iso_deadline_extracted():
 def test_output_satisfies_the_shared_contract():
     r = c(f'{"x" * 5000} hiring')
     assert len(r.summary) <= 500 and 0 <= r.confidence <= 1 and 1 <= r.priority <= 5
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("Apply by March 12, 2027.", datetime(2027, 3, 12, tzinfo=UTC)),
+    ("Registration closes 12 March 2027", datetime(2027, 3, 12, tzinfo=UTC)),
+    ("Deadline: 29 FEB 2028", datetime(2028, 2, 29, tzinfo=UTC)),
+    ("Deadline: Apr 5 2027", datetime(2027, 4, 5, tzinfo=UTC)),
+    ("Apply by March 12, 2027 (updated 2027-03-01)", datetime(2027, 3, 1, tzinfo=UTC)),
+])
+def test_written_deadlines(text, expected):
+    assert c(text).deadline == expected
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("Apply by 12 March", datetime(2027, 3, 12, tzinfo=UTC)),
+    ("Deadline: January 5", datetime(2028, 1, 5, tzinfo=UTC)),
+    ("Deadline: February 29, 2027", None),
+    ("Closing 31 April", None),
+    ("March 2027 newsletter", None),
+    ("May 123 tickets", None),
+    ("Our Marching 12 team", None),
+    ("Deadline: 12 March, 27", None),
+])
+def test_written_dates_relative_to_post(text, expected):
+    post = PostView(id="1", source="x", text=text, posted_at=datetime(2027, 3, 12, 15, tzinfo=UTC))
+    assert classify_builtin(post, UserPrefs()).deadline == expected
+
+
+def test_yearless_date_needs_a_reference():
+    assert c("Registration closes 12 March").deadline is None
