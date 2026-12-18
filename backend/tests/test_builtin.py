@@ -70,6 +70,8 @@ def test_written_deadlines(text, expected):
     ("March 2027 newsletter", None),
     ("May 123 tickets", None),
     ("Our Marching 12 team", None),
+    ("Talk on 12 March at the hall", None),
+    ("You may 12 times try again", None),
     ("Deadline: 12 March, 27", None),
 ])
 def test_written_dates_relative_to_post(text, expected):

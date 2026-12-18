@@ -92,7 +92,7 @@ def classify_builtin(post: PostView, prefs: UserPrefs, learned: tuple[str, float
             deadline = datetime.fromisoformat(m.group(1)).replace(tzinfo=UTC)
         except ValueError:
             log.debug("ignoring unparseable date %r in post %s", m.group(1), post.id)  # no deadline, the LLM may still find one
-    if deadline is None:
+    if deadline is None and re.search(_URGENT, text):  # a bare "may 12" in prose is not a deadline
         deadline = _written_deadline(text, post.posted_at)
     tags = [i.lower() for i in prefs.interests if i.strip() and i.lower() in text][:5]
     summary = re.sub(r"\s+", " ", post.text).strip()[:200]
