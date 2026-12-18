@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from './Button';
 import { cx } from './cx';
 import { Icon } from './Icon';
@@ -7,6 +7,18 @@ import type { BrowserRowProps } from './types';
 
 export function BrowserRow({ name, meta, isOnline: online, lastSeen, isCurrent: current, icon, onRevoke, isDefaultConfirming: defaultConfirming }: BrowserRowProps) {
   const [confirm, setConfirm] = useState(!!defaultConfirming);
+  const cancelBtn = useRef<HTMLButtonElement>(null);
+  const unpairBtn = useRef<HTMLButtonElement>(null);
+
+  const openConfirm = () => {
+    setConfirm(true);
+    requestAnimationFrame(() => cancelBtn.current?.focus());
+  };
+  const closeConfirm = () => {
+    setConfirm(false);
+    requestAnimationFrame(() => unpairBtn.current?.focus());
+  };
+
   return (
     <div className={cx('ow-brow', current && 'is-current')}>
       <span className="ow-brow__icon"><Icon name={icon ?? 'globe'} size={16} /></span>
@@ -19,9 +31,9 @@ export function BrowserRow({ name, meta, isOnline: online, lastSeen, isCurrent: 
         <span className="ow-brow__confirm">
           {`Unpair ${name}?`}
           <Button variant="danger" size="sm" onClick={onRevoke}>Unpair</Button>
-          <Button variant="ghost" size="sm" onClick={() => setConfirm(false)}>Cancel</Button>
+          <Button ref={cancelBtn} variant="ghost" size="sm" onClick={closeConfirm}>Cancel</Button>
         </span>
-      ) : <Button variant="ghost" size="sm" onClick={() => setConfirm(true)}>Unpair</Button>}
+      ) : <Button ref={unpairBtn} variant="ghost" size="sm" onClick={openConfirm}>Unpair</Button>}
     </div>
   );
 }

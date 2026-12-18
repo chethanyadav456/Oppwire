@@ -30,7 +30,9 @@ export function initTheme() {
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 
 export function useTheme(): { pref: ThemePref; theme: Theme; setPref: (p: ThemePref) => void } {
-  const p = useSyncExternalStore(subscribe, () => pref);
-  const t = useSyncExternalStore(subscribe, () => resolveTheme(pref));
+  const getPref = () => pref;
+  const getTheme = () => resolveTheme(pref);
+  const p = useSyncExternalStore(subscribe, getPref, getPref);
+  const t = useSyncExternalStore(subscribe, getTheme, getTheme);
   return { pref: p, theme: t, setPref: setThemePref };
 }

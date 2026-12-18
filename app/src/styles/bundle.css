@@ -82,9 +82,9 @@
 .ow-card__meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6); }
 .ow-card--compact { padding: var(--space-8) var(--space-12); gap: var(--space-6); }
 .ow-card--compact .ow-card__summary { -webkit-line-clamp: 1; }
-.ow-card--dismissed { flex-direction: row; align-items: center; gap: var(--space-8); padding: var(--space-6) var(--space-12); opacity: .5; background: transparent; border-style: dashed; }
-.ow-card--dismissed:hover { opacity: .8; background: transparent; }
-.ow-card__dismissed-text { flex: 1; font: 400 13px/18px var(--font-sans); color: var(--text-muted); }
+.ow-card--dismissed { flex-direction: row; align-items: center; gap: var(--space-8); padding: var(--space-6) var(--space-12); background: transparent; border-style: dashed; }
+.ow-card--dismissed:hover { background: var(--surface-hover); }
+.ow-card__dismissed-text { flex: 1; font: 400 13px/18px var(--font-sans); color: var(--text-faint); }
 
 /* Status pill */
 .ow-pill { display: inline-flex; align-items: center; gap: var(--space-4); height: 22px; padding: 0 var(--space-8) 0 var(--space-6); border-radius: var(--radius-sm); font: 500 12px/16px var(--font-sans); white-space: nowrap; }
@@ -165,7 +165,7 @@
 .ow-empty__action { margin-top: var(--space-8); display: flex; gap: var(--space-8); }
 
 /* ---- Screen components ---- */
-:where(.ow-nav, .ow-seg__opt, .ow-tab, .ow-select__btn, .ow-menu__item, .ow-fchip, .ow-table tbody tr, .ow-agenda, .ow-slider__input):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+:where(.ow-nav, .ow-seg__opt, .ow-tab, .ow-select__btn, .ow-menu__item, .ow-fchip, .ow-table tbody tr, .ow-agenda, .ow-slider__input, .ow-cal__ev, .ow-cal__more):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
 /* Nav item */
 .ow-nav { position: relative; display: flex; align-items: center; gap: var(--space-8); width: 100%; height: var(--control-height); padding: 0 var(--space-8) 0 var(--space-12); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); font: 500 14px/20px var(--font-sans); text-align: left; cursor: pointer; transition: background-color 120ms ease-out, color 120ms ease-out; }
@@ -221,7 +221,8 @@
 .ow-table tbody tr { cursor: default; transition: background-color 120ms ease-out; }
 .ow-table tbody tr:hover { background: var(--surface-hover); }
 .ow-table tbody tr.is-selected { background: var(--surface-selected); box-shadow: inset 0 0 0 1px var(--border-strong); }
-.ow-table tbody tr.is-dismissed { opacity: .5; }
+.ow-table tbody tr.is-dismissed { color: var(--text-faint); }
+.ow-table tbody tr.is-dismissed .ow-table__summary { color: var(--text-faint); }
 .ow-table__src { width: 40px; }
 .ow-table th:nth-child(3) { width: 124px; } .ow-table th:nth-child(4) { width: 72px; } .ow-table th:nth-child(5) { width: 150px; }
 .ow-table__num { width: 56px; text-align: right !important; font: 400 12px/16px var(--font-mono); color: var(--text-faint); }
@@ -259,7 +260,7 @@
 .ow-cal.is-selected { background: var(--surface-selected); }
 .ow-cal__day { align-self: flex-start; min-width: 22px; height: 22px; padding: 0 var(--space-4); margin-bottom: 2px; border-radius: var(--radius-full); font: 500 12px/22px var(--font-mono); text-align: center; color: var(--text-muted); }
 .ow-cal.is-today .ow-cal__day { background: var(--accent); color: var(--on-accent); }
-.ow-cal__ev { display: flex; align-items: center; gap: var(--space-4); height: 20px; padding: 0 var(--space-4); border-radius: var(--radius-xs); font: 500 11px/16px var(--font-sans); white-space: nowrap; overflow: hidden; }
+.ow-cal__ev { display: flex; align-items: center; gap: var(--space-4); width: 100%; height: 20px; padding: 0 var(--space-4); border: 0; border-radius: var(--radius-xs); font: 500 11px/16px var(--font-sans); text-align: left; white-space: nowrap; overflow: hidden; cursor: pointer; }
 .ow-cal__dot { flex: none; width: 6px; height: 6px; border-radius: var(--radius-full); background: currentColor; }
 .ow-cal__time { flex: none; font: 400 11px/16px var(--font-mono); opacity: .85; }
 .ow-cal__title { overflow: hidden; text-overflow: ellipsis; }
@@ -268,10 +269,11 @@
 .ow-cal__ev--concept { color: var(--cat-concept); background: var(--cat-concept-subtle); }
 .ow-cal__ev--news { color: var(--cat-news); background: var(--cat-news-subtle); }
 .ow-cal__ev--noise { color: var(--cat-noise); background: var(--cat-noise-subtle); }
-.ow-cal__more { padding: 0 var(--space-4); font: 500 11px/16px var(--font-sans); color: var(--text-muted); }
+.ow-cal__more { padding: 0 var(--space-4); border: 0; border-radius: var(--radius-xs); background: transparent; font: 500 11px/16px var(--font-sans); color: var(--text-muted); text-align: left; cursor: pointer; }
+.ow-cal__more:hover { color: var(--text); }
 
 /* Agenda row */
-.ow-agenda { display: flex; align-items: center; gap: var(--space-12); padding: var(--space-8) var(--space-12); border-radius: var(--radius-md); cursor: default; }
+.ow-agenda { display: flex; align-items: center; gap: var(--space-12); width: 100%; padding: var(--space-8) var(--space-12); border: 0; border-radius: var(--radius-md); background: transparent; font: inherit; color: inherit; text-align: left; cursor: default; }
 .ow-agenda:hover { background: var(--surface-hover); }
 .ow-agenda.is-selected { background: var(--surface-selected); box-shadow: inset 0 0 0 1px var(--border-strong); }
 .ow-agenda__when { display: flex; flex-direction: column; width: 72px; flex: none; }
@@ -315,6 +317,7 @@
 /* Command palette */
 .ow-cmd { width: 560px; max-width: 100%; background: var(--surface-raised); border-radius: var(--radius-lg); box-shadow: var(--shadow-popover); overflow: hidden; }
 .ow-cmd__search { display: flex; align-items: center; gap: var(--space-8); height: 48px; padding: 0 var(--space-16); border-bottom: 1px solid var(--border); color: var(--text-muted); }
+.ow-cmd__search:focus-within { box-shadow: inset 0 -2px 0 var(--focus-ring); }
 .ow-cmd__input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; color: var(--text); font: 400 15px/22px var(--font-sans); }
 .ow-cmd__input::placeholder { color: var(--text-faint); }
 .ow-cmd__list { max-height: 420px; overflow: auto; padding: var(--space-6); }
@@ -331,7 +334,7 @@
 /* ---- Sources & Sync ---- */
 :where(.ow-sync, .ow-chipin__x, .ow-check__input):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .ow-srcrow { display: grid; grid-template-columns: minmax(140px, 1.2fr) 1fr 0.8fr 1fr auto; align-items: center; gap: var(--space-16); min-height: 56px; padding: var(--space-8) var(--space-16); border-bottom: 1px solid var(--border); }
-.ow-srcrow.is-off .ow-srcrow__name, .ow-srcrow.is-off .ow-srcrow__stat { opacity: .55; }
+.ow-srcrow.is-off .ow-srcrow__name .ow-source, .ow-srcrow.is-off .ow-srcrow__v { color: var(--text-faint); }
 .ow-srcrow__name .ow-source { font: 600 14px/20px var(--font-sans); color: var(--text); }
 .ow-srcrow__stat { display: flex; flex-direction: column; }
 .ow-srcrow__k { font: 500 11px/16px var(--font-sans); color: var(--text-faint); }
@@ -368,7 +371,7 @@
 .ow-chipin__input::placeholder { color: var(--text-faint); }
 
 .ow-rule { display: flex; align-items: center; gap: var(--space-8); min-height: 44px; padding: var(--space-6) var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-raised); }
-.ow-rule.is-off > :not(.ow-switch):not(.ow-btn) { opacity: .5; }
+.ow-rule.is-off > :not(.ow-switch):not(.ow-btn) { color: var(--text-faint); }
 .ow-rule__if { font: 500 12px/16px var(--font-sans); color: var(--text-faint); }
 .ow-rule__cond { padding: 0 var(--space-8); height: 24px; display: inline-flex; align-items: center; border-radius: var(--radius-xs); background: var(--surface-hover); font: 400 13px/18px var(--font-mono); color: var(--text); }
 .ow-rule > .ow-icon { color: var(--text-faint); }
@@ -447,4 +450,7 @@
 .ow-skel--sq { width: 22px; height: 22px; flex: none; }
 .ow-skel--chip { width: 72px; height: 18px; }
 @keyframes ow-pulse { 50% { opacity: .5; } }
-@media (prefers-reduced-motion: reduce) { .ow-skel { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .ow-skel, .ow-spin { animation: none; }
+  .ow-btn, .ow-card, .ow-provider, .ow-switch__track, .ow-switch__thumb, .ow-nav, .ow-table tbody tr, .ow-pair__fill { transition: none; }
+}

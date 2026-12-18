@@ -59,13 +59,17 @@ function AddRule({ onClose, onAdd }: { onClose: () => void; onAdd: (r: { id: str
   const [condition, setCondition] = useState('');
   const [boost, setBoost] = useState(1);
   const valid = condition.trim().length > 0;
+  const submit = () => {
+    if (!valid) return;
+    onAdd({ id: `r${Date.now()}`, condition: condition.trim(), boost, matches: 0, disabled: false });
+  };
   return (
     <Dialog size="sm" title="Add boost rule" description="Use a word or phrase, or: author is, category is, source is, location is, deadline < 7 days. Join with 'and'." onClose={onClose}
-      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!valid} onClick={() => onAdd({ id: `r${Date.now()}`, condition: condition.trim(), boost, matches: 0, disabled: false })}>Add rule</Button></>}>
-      <div className="form">
+      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" form="add-rule-form" variant="primary" disabled={!valid}>Add rule</Button></>}>
+      <form id="add-rule-form" className="form" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <TextField label="Condition" placeholder="location is Hyderabad" value={condition} onChange={(e) => setCondition(e.target.value)} />
         <Slider label="Priority change" min={-3} max={3} value={boost} onChange={setBoost} format={(v) => (v > 0 ? `+${v}` : String(v))} />
-      </div>
+      </form>
     </Dialog>
   );
 }

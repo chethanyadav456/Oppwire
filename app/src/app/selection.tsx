@@ -28,8 +28,8 @@ export function useListIds(ids: string[]) {
 function focusRow(id: string | null) {
   if (!id) return;
   requestAnimationFrame(() => {
-    // The selected row carries aria-selected (PostCard, FeedTable and AgendaRow all set it).
-    const el = document.querySelector<HTMLElement>('.content [aria-selected="true"]');
+    // The selected row carries data-selected (PostCard, FeedTable, AgendaRow and CalendarCell set it).
+    const el = document.querySelector<HTMLElement>('.content [data-selected="true"], .content [aria-selected="true"]');
     el?.focus({ preventScroll: true });
     el?.scrollIntoView({ block: 'nearest' });
   });

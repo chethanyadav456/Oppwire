@@ -60,7 +60,7 @@ export function Feed({ isSavedOnly: savedOnly }: { isSavedOnly?: boolean }) {
         <span className="spacer" />
         <SegmentedControl label="View" size="sm" value={view} onChange={changeView} options={[{ value: 'list', icon: 'list', title: 'List view' }, { value: 'table', icon: 'table-2', title: 'Table view' }]} />
       </div>
-      <div className="filters" role="search">
+      <div className="filters" role="search" aria-label="Filter posts">
         <TextField aria-label="Search posts" placeholder="Search posts and authors" value={q} onChange={(e) => setQ(e.target.value)} />
         <Select label="Source" icon="globe" isMultiple selected={src} onChange={setSrc} options={SOURCES.map((s) => ({ value: s, label: NAMES[s], leading: <SourceGlyph source={s} /> }))} />
         <Select label="Category" icon="tag" isMultiple selected={cat} onChange={setCat} options={CATEGORIES.map((c) => ({ value: c, label: c[0].toUpperCase() + c.slice(1) }))} />

@@ -16,6 +16,7 @@ export function SyncIndicator({ state, count, detail, title, onClick }: SyncIndi
       <span>{st.text}</span>
       {count != null ? <span className="ow-sync__num">{count}</span> : null}
       {detail ? <span className="ow-sync__detail">{detail}</span> : null}
+      {title ? <span className="ow-sr">{`, ${title}`}</span> : null}
     </button>
   );
 }

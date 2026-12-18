@@ -5,7 +5,7 @@ import type { ToastProps } from './types';
 
 export function Toast({ tone = 'neutral', title, icon, action, onClose, children }: ToastProps) {
   return (
-    <div className={`ow-toast ow-toast--${tone}`} role="status">
+    <div className={`ow-toast ow-toast--${tone}`} role={tone === 'error' ? 'alert' : 'status'}>
       <Icon name={icon ?? TONE_ICON[tone]} size={16} />
       <div className="ow-toast__text">
         <div className="ow-toast__title">{title}</div>

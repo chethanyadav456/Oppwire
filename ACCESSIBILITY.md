@@ -29,7 +29,7 @@ For any user-facing change to the app, extension, website or docs:
 - Use semantic elements (`button`, `a`, headings, lists) before adding ARIA.
 - In the pull request, say how you checked: for example "tabbed through the new dialog", "tested with VoiceOver in Safari", or "zoomed to 200%". Say so honestly if you did not check something. Screenshots are welcome but not required.
 
-The existing tests (see [CONTRIBUTING.md](CONTRIBUTING.md)) do not include automated accessibility checks. If you add one, document it here.
+The desktop app test suite includes automated accessibility markup and token-contrast checks in [app/src/lib/a11y.test.ts](app/src/lib/a11y.test.ts) (run with `npm test` in `app/`). They verify accessible names on controls and images, ARIA roles and relationships across every screen, calendar grid roving tabindex, focus-visible and reduced-motion stylesheet rules, and WCAG AA contrast ratios for the dark and light theme tokens. They do not replace testing with a live screen reader or keyboard-only walkthrough in the running app.
 
 ## Reporting accessibility issues
 
@@ -78,10 +78,9 @@ We have not systematically tested any screen reader, switch device, voice contro
 
 This is what we know we have not checked, rather than a claim that nothing is wrong:
 
-- The app and extension popup have not been tested with a screen reader, so labels, dialog announcements and live updates may be missing or confusing.
-- Color contrast has not been audited in the app's light and dark themes.
-- Priority and category are shown with icons and color. We have not confirmed they are understandable without color.
-- The calendar view has not been checked for keyboard and screen reader navigation.
+- **Live assistive technology:** The desktop app has had a code-level and automated markup pass for keyboard navigation, focus order, visible focus, ARIA labels, and calendar grid navigation, and the extension popup has not yet been tested with a screen reader (such as VoiceOver, NVDA, or Orca), so real-world screen reader announcements and live updates are not yet verified.
+- **Extension popup and website:** Color contrast, keyboard use, and screen reader labels in the browser extension popup have not been audited in this pass.
+- Priority and category are shown with icons and color. Labels accompany them in lists and chips, though full non-color usability across every screen has not been evaluated with users.
 - The extension reads other sites such as Instagram, LinkedIn, X and YouTube. Oppwire does not control their accessibility.
 - Docs screenshots have short text descriptions, which may not capture everything they show.
 

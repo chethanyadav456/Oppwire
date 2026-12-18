@@ -3,9 +3,9 @@ import { Icon } from './Icon';
 import { StatusPill } from './StatusPill';
 import type { ProviderCardProps } from './types';
 
-export function ProviderCard({ name, description, icon, isSelected: selected, meta, status, statusLabel, onSelect }: ProviderCardProps) {
+export function ProviderCard({ name, description, icon, isSelected: selected, meta, status, statusLabel, onSelect, tabIndex = 0 }: ProviderCardProps) {
   return (
-    <button type="button" role="radio" aria-checked={selected ? 'true' : 'false'} className={cx('ow-provider', selected && 'is-selected')} onClick={onSelect}>
+    <button type="button" role="radio" aria-checked={selected ? 'true' : 'false'} tabIndex={tabIndex} className={cx('ow-provider', selected && 'is-selected')} onClick={onSelect}>
       <span className="ow-provider__head">
         <span className="ow-provider__icon"><Icon name={icon ?? 'cpu'} size={16} /></span>
         <span className="ow-provider__name">{name}</span>

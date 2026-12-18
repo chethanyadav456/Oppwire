@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../data/store';
 import type { Post } from '../data/types';
 import { clockTime, until } from '../lib/time';
@@ -9,6 +9,7 @@ import { useListIds, useSelection } from '../app/selection';
 
 const MONTH = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' });
 const DAYLONG = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+const CELL_DATE = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const key = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 
@@ -18,6 +19,10 @@ export function Calendar() {
   const sel = useSelection();
   const [view, setView] = useState<string>(() => getSetting('view.calendar', 'month'));
   const [month, setMonth] = useState(() => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), 1); });
+  const [focusedDate, setFocusedDate] = useState<Date>(() => new Date());
+  const [expandedDay, setExpandedDay] = useState<string | null>(null);
+  const cellRefs = useRef(new Map<string, HTMLDivElement>());
+  const shouldFocusCell = useRef(false);
 
   const dated = useMemo(() => all.filter((p) => p.deadline).sort((a, b) => Date.parse(a.deadline!) - Date.parse(b.deadline!)), [all]);
   const byDay = useMemo(() => {
@@ -30,7 +35,17 @@ export function Calendar() {
   const first = new Date(month);
   const lead = (first.getDay() + 6) % 7;
   const cells = Array.from({ length: Math.ceil((lead + new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()) / 7) * 7 }, (_, i) => new Date(month.getFullYear(), month.getMonth(), 1 - lead + i));
+  const weeks = Array.from({ length: Math.ceil(cells.length / 7) }, (_, w) => cells.slice(w * 7, w * 7 + 7));
   const todayKey = key(new Date());
+
+  const focusedInGrid = cells.some((d) => key(d) === key(focusedDate));
+  const activeKey = focusedInGrid ? key(focusedDate) : cells.some((d) => key(d) === todayKey) ? todayKey : key(new Date(month.getFullYear(), month.getMonth(), 1));
+
+  useEffect(() => {
+    if (!shouldFocusCell.current) return;
+    shouldFocusCell.current = false;
+    cellRefs.current.get(activeKey)?.focus();
+  }, [activeKey, month]);
 
   const agenda = dated.filter((p) => (until(p.deadline)?.daysLeft ?? -1) >= 0 || key(new Date(p.deadline!)) === todayKey);
   const days = useMemo(() => {
@@ -40,8 +55,46 @@ export function Calendar() {
   }, [agenda]);
   useListIds(view === 'agenda' ? agenda.map((p) => p.id) : []);
 
-  const step = (n: number) => setMonth(new Date(month.getFullYear(), month.getMonth() + n, 1));
-  const pick = (p: Post) => { sel.select(p.id, true); setFlag(p.id, { seen: true }); };
+  const step = (n: number) => {
+    const nextMonth = new Date(month.getFullYear(), month.getMonth() + n, 1);
+    setMonth(nextMonth);
+    setFocusedDate(nextMonth);
+    setExpandedDay(null);
+  };
+
+  const moveFocusTo = (target: Date) => {
+    shouldFocusCell.current = true;
+    setFocusedDate(target);
+    if (target.getFullYear() !== month.getFullYear() || target.getMonth() !== month.getMonth()) {
+      setMonth(new Date(target.getFullYear(), target.getMonth(), 1));
+      setExpandedDay(null);
+    }
+  };
+
+  const pick = (p: Post, d?: Date) => {
+    if (d) setFocusedDate(d);
+    sel.select(p.id, true);
+    setFlag(p.id, { seen: true });
+  };
+
+  const onCellKeyDown = (e: React.KeyboardEvent<HTMLDivElement>, d: Date, posts: Post[]) => {
+    if (e.key === 'ArrowRight') { e.preventDefault(); moveFocusTo(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); moveFocusTo(new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1)); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); moveFocusTo(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); moveFocusTo(new Date(d.getFullYear(), d.getMonth(), d.getDate() - 7)); }
+    else if (e.key === 'Home') { e.preventDefault(); const dow = (d.getDay() + 6) % 7; moveFocusTo(new Date(d.getFullYear(), d.getMonth(), d.getDate() - dow)); }
+    else if (e.key === 'End') { e.preventDefault(); const dow = (d.getDay() + 6) % 7; moveFocusTo(new Date(d.getFullYear(), d.getMonth(), d.getDate() + (6 - dow))); }
+    else if (e.key === 'PageUp') { e.preventDefault(); shouldFocusCell.current = true; moveFocusTo(new Date(d.getFullYear(), d.getMonth() - 1, d.getDate())); }
+    else if (e.key === 'PageDown') { e.preventDefault(); shouldFocusCell.current = true; moveFocusTo(new Date(d.getFullYear(), d.getMonth() + 1, d.getDate())); }
+    else if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
+      e.preventDefault();
+      if (posts.length) {
+        const curIdx = posts.findIndex((p) => p.id === sel.selectedId);
+        const nextPost = posts[curIdx >= 0 ? (curIdx + 1) % posts.length : 0];
+        pick(nextPost, d);
+      }
+    }
+  };
 
   return (
     <div className="screen">
@@ -52,7 +105,7 @@ export function Calendar() {
             <Tooltip content="Previous month" side="bottom"><Button variant="ghost" size="sm" isIconOnly icon="chevron-left" aria-label="Previous month" onClick={() => step(-1)} /></Tooltip>
             <span className="body-strong" aria-live="polite">{MONTH.format(month)}</span>
             <Tooltip content="Next month" side="bottom"><Button variant="ghost" size="sm" isIconOnly icon="chevron-right" aria-label="Next month" onClick={() => step(1)} /></Tooltip>
-            <Button variant="ghost" size="sm" onClick={() => { const n = new Date(); setMonth(new Date(n.getFullYear(), n.getMonth(), 1)); }}>Today</Button>
+            <Button variant="ghost" size="sm" onClick={() => { const n = new Date(); setMonth(new Date(n.getFullYear(), n.getMonth(), 1)); setFocusedDate(n); setExpandedDay(null); }}>Today</Button>
           </div>
         ) : null}
         <span className="spacer" />
@@ -62,16 +115,50 @@ export function Calendar() {
         <EmptyState icon="calendar" title="No dates yet">Posts with a deadline or start time show up here.</EmptyState>
       ) : view === 'month' ? (
         <div className="cal-grid" role="grid" aria-label={MONTH.format(month)}>
-          {DOW.map((d) => <div key={d} className="cal-dow overline" role="columnheader">{d}</div>)}
-          {cells.map((d) => {
-            const posts = byDay.get(key(d)) ?? [];
-            return (
-              <div key={d.toISOString()} role="gridcell" onClick={() => posts[0] && pick(posts[0])}>
-                <CalendarCell day={d.getDate()} isOutside={d.getMonth() !== month.getMonth()} isToday={key(d) === todayKey} isSelected={posts.some((p) => p.id === sel.selectedId)}
-                  events={posts.map((p) => ({ title: p.title ?? p.author, category: p.category, time: clockTime(p.deadline!) }))} />
-              </div>
-            );
-          })}
+          <div className="cal-row" role="row">
+            {DOW.map((d) => <div key={d} className="cal-dow overline" role="columnheader">{d}</div>)}
+          </div>
+          {weeks.map((week, wi) => (
+            <div key={wi} className="cal-row" role="row">
+              {week.map((d) => {
+                const k = key(d);
+                const posts = byDay.get(k) ?? [];
+                const isToday = k === todayKey;
+                const isSelected = posts.some((p) => p.id === sel.selectedId);
+                const isCellFocused = k === activeKey;
+                const summary = posts.length
+                  ? `${posts.length} ${posts.length === 1 ? 'event' : 'events'}: ${posts.map((p) => p.title ?? p.author).join(', ')}`
+                  : 'no events';
+                const ariaLabel = `${CELL_DATE.format(d)}${isToday ? ', Today' : ''}, ${summary}`;
+                return (
+                  <div
+                    key={k}
+                    ref={(el) => { if (el) cellRefs.current.set(k, el); else cellRefs.current.delete(k); }}
+                    className="cal-cell"
+                    role="gridcell"
+                    tabIndex={isCellFocused ? 0 : -1}
+                    aria-label={ariaLabel}
+                    aria-selected={isSelected ? 'true' : 'false'}
+                    data-selected={isSelected ? 'true' : undefined}
+                    onClick={() => { setFocusedDate(d); if (posts[0]) pick(posts[0], d); }}
+                    onKeyDown={(e) => onCellKeyDown(e, d, posts)}
+                  >
+                    <CalendarCell
+                      day={d.getDate()}
+                      isOutside={d.getMonth() !== month.getMonth()}
+                      isToday={isToday}
+                      isSelected={isSelected}
+                      isFocused={isCellFocused}
+                      isExpanded={expandedDay === k}
+                      onSelectEvent={(idx) => posts[idx] && pick(posts[idx], d)}
+                      onExpand={() => setExpandedDay(k)}
+                      events={posts.map((p) => ({ title: p.title ?? p.author, category: p.category, time: clockTime(p.deadline!) }))}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          ))}
         </div>
       ) : (
         <div className="stack">

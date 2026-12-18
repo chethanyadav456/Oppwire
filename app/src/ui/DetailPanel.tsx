@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { forwardRef, useId, useState } from 'react';
 import { Button } from './Button';
 import { CategoryChip } from './CategoryChip';
 import { cx } from './cx';
@@ -12,16 +12,21 @@ import { Tooltip } from './Tooltip';
 import { WhyRanked } from './WhyRanked';
 import type { DetailPanelProps } from './types';
 
-export function DetailPanel({ post, defaultTab = 'summary', isOverlay: overlay, onClose, onOpen, onSave, onDone, onDismiss, onReclassify, onCorrect }: DetailPanelProps) {
+export const DetailPanel = forwardRef<HTMLElement, DetailPanelProps>(function DetailPanel(
+  { post, defaultTab = 'summary', isOverlay: overlay, onClose, onOpen, onSave, onDone, onDismiss, onReclassify, onCorrect },
+  ref,
+) {
   const [tab, setTab] = useState<string>(defaultTab);
+  const idPrefix = useId();
+  const Subhead = post.title ? 'h3' : 'h2';
   let body;
   if (tab === 'original') {
     body = (
       <div className="ow-detail__original">
         {(post.original ?? '').split('\n').map((l, i) => <p key={i}>{l}</p>)}
-        {post.mediaText ? <><h3 className="overline">From image</h3>{post.mediaText.split('\n').map((l, i) => <p key={i}>{l}</p>)}</> : null}
+        {post.mediaText ? <><Subhead className="overline">From image</Subhead>{post.mediaText.split('\n').map((l, i) => <p key={i}>{l}</p>)}</> : null}
         {post.mediaFailed ? <p>Couldn't read the image.</p> : null}
-        {post.videoText ? <><h3 className="overline">{post.videoFrom === 'captions' ? 'From captions' : 'From speech'}</h3>{post.videoText.split('\n').map((l, i) => <p key={i}>{l}</p>)}</> : null}
+        {post.videoText ? <><Subhead className="overline">{post.videoFrom === 'captions' ? 'From captions' : 'From speech'}</Subhead>{post.videoText.split('\n').map((l, i) => <p key={i}>{l}</p>)}</> : null}
         {post.videoFailed ? <p>Couldn't read the video.</p> : null}
         {post.media ? <MediaStrip items={post.media} more={post.moreMedia} /> : null}
       </div>
@@ -45,7 +50,7 @@ export function DetailPanel({ post, defaultTab = 'summary', isOverlay: overlay, 
     );
   }
   return (
-    <aside className={cx('ow-detail', overlay && 'ow-detail--overlay')} aria-label="Post detail">
+    <aside ref={ref} tabIndex={-1} className={cx('ow-detail', overlay && 'ow-detail--overlay')} aria-label="Post detail">
       <header className="ow-detail__head">
         <SourceGlyph source={post.source} />
         <span className="ow-detail__author">{post.author}</span>
@@ -63,17 +68,17 @@ export function DetailPanel({ post, defaultTab = 'summary', isOverlay: overlay, 
       </div>
       <div className="ow-detail__actions">
         <Button variant="primary" size="sm" icon="external-link" kbd="o" onClick={onOpen}>Open original</Button>
-        <Button variant="secondary" size="sm" icon={post.isSaved ? 'bookmark-check' : 'bookmark'} onClick={onSave}>{post.isSaved ? 'Saved' : 'Save'}</Button>
+        <Button variant="secondary" size="sm" icon={post.isSaved ? 'bookmark-check' : 'bookmark'} aria-pressed={post.isSaved ? 'true' : 'false'} onClick={onSave}>{post.isSaved ? 'Saved' : 'Save'}</Button>
         <Button variant="secondary" size="sm" icon="check" onClick={onDone}>Done</Button>
         <Button variant="ghost" size="sm" icon="x" onClick={onDismiss}>Dismiss</Button>
       </div>
       <div className="ow-detail__tabs">
-        <Tabs label="Post detail" value={tab} onChange={setTab} items={[
+        <Tabs idPrefix={idPrefix} label="Post detail" value={tab} onChange={setTab} items={[
           { value: 'summary', label: 'Summary' }, { value: 'original', label: 'Original' }, { value: 'why', label: 'Why this ranked' },
           { value: 'notes', label: 'Notes', count: post.notes ? 1 : undefined },
         ]} />
       </div>
-      <div className="ow-detail__body">{body}</div>
+      <div id={`${idPrefix}-panel`} role="tabpanel" aria-labelledby={`${idPrefix}-tab-${tab}`} className="ow-detail__body">{body}</div>
     </aside>
   );
-}
+});

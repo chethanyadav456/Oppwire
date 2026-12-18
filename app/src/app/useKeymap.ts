@@ -42,8 +42,8 @@ export function useKeymap(map: Keymap, enabled = true) {
         case 'j': m.move(1); break;
         case 'k': m.move(-1); break;
         case 'Enter': {
-          // Enter on a focused button or link must keep its own meaning.
-          if ((e.target as HTMLElement).closest('button, a, [role="option"], [role="tab"]')) return;
+          // Enter on a focused interactive control or row must keep its own meaning.
+          if ((e.target as HTMLElement).closest('button, a, [role="option"], [role="tab"], [role="button"], [role="gridcell"], [role="menuitem"], summary')) return;
           m.open(); break;
         }
         case 's': m.save(); break;

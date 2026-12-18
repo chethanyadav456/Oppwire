@@ -14,7 +14,7 @@ export function BoostRule({ condition, boost = 0, matches, isDisabled: disabled,
       <span className="ow-rule__unit">priority</span>
       <span className="ow-card__spacer" />
       {matches != null ? <span className="ow-rule__hits">{`${matches} this week`}</span> : null}
-      <Switch isChecked={!disabled} onChange={onToggle} />
+      <Switch aria-label={`Enable rule: ${condition}`} isChecked={!disabled} onChange={onToggle} />
       <Button variant="ghost" size="sm" isIconOnly icon="trash-2" aria-label="Delete rule" title="Delete rule" onClick={onDelete} />
     </div>
   );

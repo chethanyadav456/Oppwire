@@ -20,15 +20,23 @@ export function PostCard(p: PostCardProps) {
     );
   }
   const stop = (fn?: () => void) => (e: React.MouseEvent) => { e.stopPropagation(); fn?.(); };
+  const onKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      p.onSelect?.();
+    }
+  };
   return (
     <article
       className={cx('ow-card', `ow-card--${state}`, p.isCompact && 'ow-card--compact')}
       tabIndex={0}
-      aria-selected={state === 'selected' ? 'true' : undefined}
+      data-selected={state === 'selected' ? 'true' : undefined}
       onClick={p.onSelect}
+      onKeyDown={onKeyDown}
     >
       <div className="ow-card__head">
-        {p.isNew ? <span className="ow-card__new" aria-label="New" /> : null}
+        {p.isNew ? <><span className="ow-card__new" aria-hidden="true" /><span className="ow-sr">New</span></> : null}
         <SourceGlyph source={p.source} />
         <span className="ow-card__author">{p.author}</span>
         <span className="ow-card__seen">{`seen ${p.seenAgo} ago`}</span>

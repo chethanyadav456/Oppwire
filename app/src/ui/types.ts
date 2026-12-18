@@ -32,12 +32,12 @@ export interface PostCardProps {
 export interface StatusPillProps { status: 'ok' | 'degraded' | 'broken' | 'offline' | 'syncing' | 'idle'; children?: ReactNode; }
 export interface ProviderCardProps {
   name: string; description: string; icon?: IconName; isSelected?: boolean; meta?: string;
-  status?: StatusPillProps['status']; statusLabel?: string; onSelect?: () => void;
+  status?: StatusPillProps['status']; statusLabel?: string; onSelect?: () => void; tabIndex?: number;
 }
 export interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: string; hint?: string; error?: string; isMono?: boolean; isMasked?: boolean; trailing?: ReactNode;
 }
-export interface SwitchProps { label?: string; isChecked?: boolean; isDefaultChecked?: boolean; onChange?: (on: boolean) => void; isDisabled?: boolean; }
+export interface SwitchProps { label?: string; 'aria-label'?: string; isChecked?: boolean; isDefaultChecked?: boolean; onChange?: (on: boolean) => void; isDisabled?: boolean; }
 export interface BannerProps { tone?: 'error' | 'warn' | 'info' | 'ok'; title?: string; icon?: IconName; action?: ReactNode; children?: ReactNode; }
 export interface ToastProps { tone?: 'neutral' | 'ok' | 'warn' | 'error'; title: string; icon?: IconName; action?: ReactNode; onClose?: (() => void) | null; children?: ReactNode; }
 export interface EmptyStateProps { icon?: IconName; title: string; action?: ReactNode; size?: 'md' | 'lg'; children?: ReactNode; }
@@ -46,7 +46,7 @@ export interface EmptyStateProps { icon?: IconName; title: string; action?: Reac
 export interface NavItemProps { icon: IconName; label: string; count?: number | string; isActive?: boolean; hasDot?: boolean; isCollapsed?: boolean; onClick?: () => void; }
 export interface SegmentedOption { value: string; label?: string; icon?: IconName; title?: string; }
 export interface SegmentedControlProps { options: SegmentedOption[]; value?: string; defaultValue?: string; onChange?: (v: string) => void; label?: string; size?: 'md' | 'sm'; }
-export interface TabsProps { items: { value: string; label: string; count?: number }[]; value?: string; defaultValue?: string; onChange?: (v: string) => void; label?: string; }
+export interface TabsProps { items: { value: string; label: string; count?: number }[]; value?: string; defaultValue?: string; onChange?: (v: string) => void; label?: string; idPrefix?: string; }
 export interface SelectOption { value: string; label: string; meta?: string | number; leading?: ReactNode; }
 export interface SelectProps { label: string; options: SelectOption[]; isMultiple?: boolean; selected?: string[]; defaultSelected?: string[]; onChange?: (v: string[]) => void; valueLabel?: string; icon?: IconName; isDefaultOpen?: boolean; }
 export interface FilterChipProps { children: ReactNode; icon?: IconName; isPressed?: boolean; isDefaultPressed?: boolean; onChange?: (on: boolean) => void; }
@@ -55,7 +55,10 @@ export interface FeedTableProps { rows: FeedRow[]; selectedIndex?: number; onSel
 export interface TooltipProps { content: ReactNode; kbd?: string; side?: 'top' | 'bottom'; isOpen?: boolean; children: ReactNode; }
 export interface SliderProps { label: string; min?: number; max?: number; step?: number; value?: number; defaultValue?: number; onChange?: (v: number) => void; format?: (v: number) => string; hint?: string; isDisabled?: boolean; }
 export interface CalendarEvent { title: string; category: Category; time?: string; }
-export interface CalendarCellProps { day: number; events?: CalendarEvent[]; isToday?: boolean; isSelected?: boolean; isOutside?: boolean; maxEvents?: number; }
+export interface CalendarCellProps {
+  day: number; events?: CalendarEvent[]; isToday?: boolean; isSelected?: boolean; isOutside?: boolean; maxEvents?: number;
+  isFocused?: boolean; isExpanded?: boolean; onSelectEvent?: (index: number) => void; onExpand?: () => void;
+}
 export interface AgendaRowProps { date: string; time?: string; title: string; category: Category; source?: Source; location?: string; daysLeft?: number; hoursLeft?: number; verb?: 'Closes' | 'Starts'; isSelected?: boolean; onSelect?: () => void; }
 export interface PairingCodeProps { code: string; secondsLeft?: number; totalSeconds?: number; steps?: string[]; onCopy?: () => void; onRegenerate?: () => void; }
 export interface StepperProps { steps: string[]; current: number; }

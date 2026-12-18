@@ -11,7 +11,7 @@ export function MediaStrip({ items, more }: MediaStripProps) {
           {m.alt && !m.src ? <span className="ow-sr">{m.alt}</span> : null}
         </div>
       ))}
-      {more ? <div className="ow-media__tile ow-media__more">{`+${more}`}</div> : null}
+      {more ? <div className="ow-media__tile ow-media__more" aria-label={`${more} more media items`}>{`+${more}`}</div> : null}
     </div>
   );
 }

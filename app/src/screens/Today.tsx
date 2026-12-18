@@ -58,12 +58,12 @@ export function Today({ go }: { go: (r: Route) => void }) {
         </section>
       ))}
       {lowCount > 0 ? (
-        <section className="section">
-          <button type="button" className="hidden-row" aria-expanded={showLow} onClick={() => setShowLow(!showLow)}>
+        <section className="section" aria-label="Hidden low-priority posts">
+          <button type="button" className="hidden-row" aria-expanded={showLow ? 'true' : 'false'} aria-controls="today-low-priority" onClick={() => setShowLow(!showLow)}>
             <Icon name="eye-off" size={16} />
             <span><span className="hidden-row__n mono">{lowCount}</span> low-priority posts hidden</span>
           </button>
-          {showLow ? <PostCards posts={low} isCompact /> : null}
+          {showLow ? <div id="today-low-priority"><PostCards posts={low} isCompact /></div> : null}
         </section>
       ) : null}
     </Screen>

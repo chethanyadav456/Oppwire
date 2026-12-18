@@ -5,6 +5,7 @@ import { useStore } from '../data/store';
 import { MediaSettings } from './MediaSettings';
 import type { LearningView, LlmSettings, LlmTestResult, LlmView, ProviderId } from '../data/types';
 import { Banner, Button, ProviderCard, Slider, StatusPill, TextField } from '../ui';
+import { handleRadioGroupKeyDown } from '../ui/cx';
 
 const MOCK: LlmView = {
   settings: { provider: 'off', model: '', base_url: '', batch_size: 30, priority_threshold: 3, confidence_threshold: 0.6, max_batches_per_hour: 20, timeout_seconds: 120, prefs: { interests: [], avoid: [] } },
@@ -46,6 +47,7 @@ export function AiSettings() {
   const [result, setResult] = useState<Outcome | null>(null);
   const mockTest = useRef(0);
   const [learning, setLearning] = useState<LearningView | null>(mode === 'live' ? null : MOCK_LEARNING);
+  const keyFormRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
     if (mode !== 'live') return;
@@ -93,6 +95,7 @@ export function AiSettings() {
       if (mode === 'live') await backend.deleteSecret(provider.id);
       setView({ ...view, has_key: { ...view.has_key, [provider.id]: false } });
       toast({ title: 'Key removed' });
+      requestAnimationFrame(() => (keyFormRef.current?.elements.namedItem('api_key') as HTMLInputElement | null)?.focus());
     } catch (e) { toast({ title: 'Could not remove key', body: (e as Error).message, tone: 'error' }); }
   };
 
@@ -120,9 +123,9 @@ export function AiSettings() {
 
       <section className="section" aria-label="Provider">
         <h2 className="overline">Provider</h2>
-        <div className="providers" role="radiogroup" aria-label="AI provider">
+        <div className="providers" role="radiogroup" aria-label="AI provider" onKeyDown={handleRadioGroupKeyDown}>
           {PROVIDERS.map((p) => (
-            <ProviderCard key={p.id} name={p.name} description={p.description} icon={p.icon} isSelected={draft.provider === p.id} onSelect={() => choose(p.id)}
+            <ProviderCard key={p.id} name={p.name} description={p.description} icon={p.icon} isSelected={draft.provider === p.id} tabIndex={draft.provider === p.id ? 0 : -1} onSelect={() => choose(p.id)}
               meta={saved === p.id ? 'In use' : undefined} status={saved === p.id && p.id !== 'off' ? (view.worker.last_error ? 'broken' : 'ok') : undefined} statusLabel={saved === p.id && view.worker.last_error ? 'Error' : undefined} />
           ))}
         </div>
@@ -138,7 +141,7 @@ export function AiSettings() {
               {!['claude_cli', 'gemini', 'openrouter'].includes(provider.id) ? <TextField label="Base URL" isMono value={draft.base_url} placeholder={provider.defaultBaseUrl || 'https://'} onChange={(e) => set('base_url', e.target.value)} /> : null}
             </div>
             {provider.keyed ? (
-              <form className="stack--md stack" onSubmit={(e) => { e.preventDefault(); void saveKey(e.currentTarget); }}>
+              <form ref={keyFormRef} className="stack--md stack" onSubmit={(e) => { e.preventDefault(); void saveKey(e.currentTarget); }}>
                 <TextField label="API key" isMasked name="api_key" autoComplete="off" placeholder={hasKey ? 'Key stored. Paste a new one to replace it.' : 'Paste your key'} hint="Stored in OS keychain"
                   trailing={hasKey ? <StatusPill status="ok">Stored</StatusPill> : undefined} />
                 <div className="rowflex"><Button type="submit" size="sm">Store key</Button>{hasKey ? <Button variant="ghost" size="sm" onClick={() => void removeKey()}>Remove key</Button> : null}</div>

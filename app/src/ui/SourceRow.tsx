@@ -13,8 +13,7 @@ export function SourceRow({ source, lastSynced, postsToday, health, healthLabel,
       <div className="ow-srcrow__stat"><span className="ow-srcrow__k">Posts today</span><span className="ow-srcrow__v ow-srcrow__num">{postsToday != null ? postsToday : '—'}</span></div>
       <div className="ow-srcrow__health">{on ? <StatusPill status={health ?? 'ok'}>{healthLabel}</StatusPill> : <StatusPill status="idle">Off</StatusPill>}</div>
       <div className="ow-srcrow__toggle">
-        <Switch isChecked={on} onChange={(v) => { set(v); onToggle?.(v); }} />
-        <span className="ow-sr">{`Collect from ${(SOURCES[source] ?? SOURCES.linkedin).name}`}</span>
+        <Switch aria-label={`Collect from ${(SOURCES[source] ?? SOURCES.linkedin).name}`} isChecked={on} onChange={(v) => { set(v); onToggle?.(v); }} />
       </div>
     </div>
   );

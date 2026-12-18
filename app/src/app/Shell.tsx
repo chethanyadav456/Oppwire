@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as backend from '../data/backend';
 import { useStore } from '../data/store';
 import { detailPost } from '../data/view';
@@ -37,6 +37,9 @@ const WIDE = '(min-width: 1360px)';
 export function Shell() {
   const [route, setRoute] = useState<Route>(() => (getSetting('onboarded', false) ? 'today' : 'onboarding'));
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const mainRef = useRef<HTMLElement>(null);
+  const detailRef = useRef<HTMLElement>(null);
+  const prevDetailOpen = useRef(false);
   const wide = useMedia(WIDE);
   const [override, setOverride] = useState<boolean | null>(null);
   useEffect(() => setOverride(null), [wide]); // crossing the breakpoint hands control back to the window width
@@ -51,12 +54,21 @@ export function Shell() {
   const selected = all.find((p) => p.id === sel.selectedId) ?? null;
 
   const go = (r: Route) => { sel.select(null); sel.closeDetail(); setRoute(r); };
+  const goAndFocus = (r: Route) => { go(r); requestAnimationFrame(() => mainRef.current?.focus()); };
   useEffect(() => { if (selected && !store.flags[selected.id]?.seen && sel.detailOpen) store.setFlag(selected.id, { seen: true }); }, [selected?.id, sel.detailOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const opened = sel.detailOpen && !prevDetailOpen.current;
+    prevDetailOpen.current = sel.detailOpen;
+    if (opened && selected) {
+      requestAnimationFrame(() => detailRef.current?.focus());
+    }
+  }, [sel.detailOpen, selected]);
 
   useKeymap({
     move: sel.move, open: sel.openSelected, save: () => selected && act.save(selected), dismiss: () => selected && act.dismiss(selected),
     done: () => selected && act.done(selected), openOriginal: () => selected && act.open(selected),
-    palette: () => setPaletteOpen((o) => !o), goto: go, toggleSidebar: () => setOverride(!collapsed),
+    palette: () => setPaletteOpen((o) => !o), goto: goAndFocus, toggleSidebar: () => setOverride(!collapsed),
     escape: () => {
       if (paletteOpen) { setPaletteOpen(false); return true; }
       if (sel.detailOpen) { sel.closeDetail(); return true; }
@@ -80,16 +92,29 @@ export function Shell() {
   const syncState = store.connection === 'offline' ? 'offline' : 'idle';
 
   const paletteGroups = useMemo(() => {
-    const nav: CommandItem[] = [...NAV, ...NAV_LOWER].map((n) => ({ label: n.label, icon: n.icon, kbd: ({ today: 'g t', feed: 'g f', calendar: 'g c' } as Record<string, string>)[n.route], onRun: () => go(n.route) }));
+    const nav: CommandItem[] = [...NAV, ...NAV_LOWER].map((n) => ({ label: n.label, icon: n.icon, kbd: ({ today: 'g t', feed: 'g f', calendar: 'g c' } as Record<string, string>)[n.route], onRun: () => goAndFocus(n.route) }));
     const actions: CommandItem[] = [
-      { label: 'Pair new browser', icon: 'plug', onRun: () => go('sources') },
-      { label: 'Show onboarding', icon: 'info', onRun: () => setRoute('onboarding') },
+      { label: 'Pair new browser', icon: 'plug', onRun: () => goAndFocus('sources') },
+      { label: 'Show onboarding', icon: 'info', onRun: () => { setRoute('onboarding'); requestAnimationFrame(() => mainRef.current?.focus()); } },
     ];
     const posts: CommandItem[] = all.slice(0, 20).map((p) => ({ label: p.title ?? `${p.author}: ${p.summary.slice(0, 60)}`, source: p.source, hint: p.author, onRun: () => { go('feed'); sel.select(p.id, true); } }));
     return [{ label: 'Go to', items: nav }, { label: 'Actions', items: actions }, { label: 'Posts', items: posts }];
   }, [all]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (route === 'onboarding') return <><div className="app"><div className="titlebar" data-tauri-drag-region /><div className="main"><div className="column"><div className="content"><Onboarding onDone={() => { setSetting('onboarded', true); setRoute('today'); }} /></div></div></div></div><Toasts /></>;
+  if (route === 'onboarding') {
+    return (
+      <>
+        <div className="app">
+          <a className="skip-link" href="#main-content" onClick={(e) => { e.preventDefault(); mainRef.current?.focus(); }}>Skip to main content</a>
+          <div className="titlebar" data-tauri-drag-region />
+          <main id="main-content" ref={mainRef} tabIndex={-1} className="main">
+            <div className="column"><div className="content"><Onboarding onDone={() => { setSetting('onboarded', true); goAndFocus('today'); }} /></div></div>
+          </main>
+        </div>
+        <Toasts />
+      </>
+    );
+  }
 
   const needs = open.filter((p) => p.deadline && p.priority >= 3).length;
   const screen = { today: <Today go={go} />, feed: <Feed />, calendar: <Calendar />, saved: <Feed isSavedOnly />, sources: <Sources />, ai: <AiSettings />, prefs: <Preferences />, onboarding: null }[route];
@@ -97,8 +122,9 @@ export function Shell() {
 
   return (
     <div className="app">
+      <a className="skip-link" href="#main-content" onClick={(e) => { e.preventDefault(); mainRef.current?.focus(); }}>Skip to main content</a>
       <div className="titlebar" data-tauri-drag-region>
-        <SyncIndicator state={syncState} detail={syncState === 'idle' && lastSeen ? `${lastSeen} ago` : undefined} title="Open Sources & Sync" onClick={() => go('sources')} />
+        <SyncIndicator state={syncState} detail={syncState === 'idle' && lastSeen ? `${lastSeen} ago` : undefined} title="Open Sources & Sync" onClick={() => goAndFocus('sources')} />
       </div>
       <div className="shell">
         <nav className={`sidebar${collapsed ? ' sidebar--collapsed' : ''}`} aria-label="Main">
@@ -108,7 +134,7 @@ export function Shell() {
           <div className="sidebar__gap" />
           {NAV_LOWER.map((n) => <NavItem key={n.route} icon={n.icon} label={n.label} isCollapsed={collapsed} isActive={route === n.route} onClick={() => go(n.route)} />)}
         </nav>
-        <main className="main">
+        <main id="main-content" ref={mainRef} tabIndex={-1} className="main">
           <div className="column">
             {showUpdate(update.version, update.busy, store.connection === 'offline') ? (
               <div className="column__banner">
@@ -117,14 +143,14 @@ export function Shell() {
               </div>
             ) : banner ? (
               <div className="column__banner">
-                <Banner tone={banner.tone} title={banner.title} action={'to' in banner && banner.to ? <Button size="sm" onClick={() => go(banner.to)}>{banner.cta}</Button> : undefined}>{banner.body}</Banner>
+                <Banner tone={banner.tone} title={banner.title} action={'to' in banner && banner.to ? <Button size="sm" onClick={() => goAndFocus(banner.to)}>{banner.cta}</Button> : undefined}>{banner.body}</Banner>
               </div>
             ) : null}
             <div className="content">{screen}</div>
           </div>
           {panel ? (
             <div className={`detail-slot${wide ? '' : ' detail-slot--overlay'}`}>
-              <DetailPanel key={selected.id} post={detailPost(selected, store.flags[selected.id])} isOverlay={!wide} onClose={sel.closeDetail}
+              <DetailPanel ref={detailRef} key={selected.id} post={detailPost(selected, store.flags[selected.id])} isOverlay={!wide} onClose={sel.closeDetail}
                 onOpen={() => void openOriginal(selected.url)} onSave={() => act.save(selected)} onDone={() => act.done(selected)} onDismiss={() => act.dismiss(selected)}
                 onCorrect={(category) => { store.correct(selected.id, category); store.toast({ title: 'Category updated', tone: 'ok' }); }}
                 onReclassify={() => { (store.mode === 'live' ? backend.reclassifyPost(selected.id) : Promise.resolve()).then(() => store.toast({ title: 'Reclassify queued', body: 'This post will be ranked again on the next batch.' })).catch((e: Error) => store.toast({ title: 'Could not reclassify', body: e.message, tone: 'error' })); }} />
@@ -141,7 +167,7 @@ export function Shell() {
 function Toasts() {
   const { toasts, dismissToast } = useStore();
   return (
-    <div className="toasts" aria-live="polite">
+    <div className="toasts" aria-label="Notifications">
       {toasts.map((t) => (
         <Toast key={t.id} tone={t.tone} title={t.title} onClose={() => dismissToast(t.id)}
           action={t.undo ? <Button variant="ghost" size="sm" onClick={() => { t.undo?.(); dismissToast(t.id); }}>Undo</Button> : undefined}>{t.body}</Toast>

@@ -17,6 +17,7 @@ export function PairingCode({ code, secondsLeft, totalSeconds = 300, steps, onCo
         <div className="ow-pair__track"><div className="ow-pair__fill" style={{ width: `${(left / totalSeconds) * 100}%` }} /></div>
         <span className="ow-pair__left">{expired ? 'Expired' : `Expires in ${mm}:${ss < 10 ? '0' : ''}${ss}`}</span>
       </div>
+      {expired ? <span className="ow-sr" role="status">Pairing code expired. Request a new code.</span> : null}
       <div className="ow-pair__actions">
         {expired ? <Button variant="primary" size="sm" icon="refresh-cw" onClick={onRegenerate}>New code</Button>
           : <Button variant="secondary" size="sm" icon="copy" onClick={onCopy}>Copy code</Button>}
