@@ -184,7 +184,7 @@ Contributions are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the
 ## Contributors
 
 <a href="https://github.com/chethanyadav456/Oppwire/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=chethanyadav456/Oppwire" alt="Oppwire contributors" />
+  <img src="https://contrib.rocks/image?repo=chethanyadav456/Oppwire&cache=20261218" alt="Oppwire contributors" />
 </a>
 
 ## License
