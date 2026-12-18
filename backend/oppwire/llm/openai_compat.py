@@ -26,11 +26,18 @@ class OpenAICompatibleProvider:
         self._headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}  # LM Studio / vLLM run keyless
         self._json_schema_ok = True
 
-    def _check(self, r: httpx.Response) -> None:
-        if r.status_code in (401, 403):
+    def _check(self, r: httpx.Response, *, allow_schema_fallback: bool = False) -> None:
+        # Gemini uses 400 for both invalid keys and unsupported schemas. Check auth before downgrading.
+        bad_key = False
+        if self.name == "gemini" and r.status_code == 400:
+            error = r.text.lower()
+            bad_key = any(marker in error for marker in ("api_key_invalid", "api key not valid", "invalid api key", "api key is invalid"))
+        if r.status_code in (401, 403) or bad_key:
             raise NotAuthenticated("The endpoint rejected the API key.")
         if r.status_code == 429:
             raise RateLimited("Provider rate limit", _retry_after(r))
+        if allow_schema_fallback and r.status_code in (400, 404, 422):
+            return
         if r.status_code >= 400:
             raise ProviderError(f"Provider returned HTTP {r.status_code}.")
 
@@ -41,14 +48,15 @@ class OpenAICompatibleProvider:
         if self._json_schema_ok:
             fmt = {"type": "json_schema", "json_schema": {"name": "classifications", "schema": response_schema()}}
             r = await client.post(f"{self.base}/chat/completions", json=body(fmt), headers=self._headers)
-            if r.status_code not in (400, 404, 422):  # these mean "no json_schema support": drop to json_object
-                self._check(r)
+            self._check(r, allow_schema_fallback=True)
+            if not r.is_error:
                 return self._content(r)
             self._json_schema_ok = False
         # json_object guarantees JSON but not shape: the schema goes in the prompt, Pydantic enforces it afterwards.
-        hint = {"role": "system", "content": f"Respond with a single JSON object matching this JSON Schema:\n{response_schema()}"}
-        r = await client.post(f"{self.base}/chat/completions", json=body({"type": "json_object"}) | {"messages": [*messages, hint]},
-                              headers=self._headers)
+        hint = f"Respond with a single JSON object matching this JSON Schema:\n{response_schema()}"
+        system = messages[0] | {"content": f"{messages[0]['content']}\n\n{hint}"}
+        messages = [system, *messages[1:]]
+        r = await client.post(f"{self.base}/chat/completions", json=body({"type": "json_object"}), headers=self._headers)
         self._check(r)
         return self._content(r)
 

@@ -166,7 +166,10 @@ async def test_openai_falls_back_to_json_object_when_schema_unsupported():
     assert res[0].id == "p0" and route.call_count == 2
     second = json.loads(route.calls[1].request.content)
     assert second["response_format"] == {"type": "json_object"}
-    assert "JSON Schema" in second["messages"][-1]["content"]
+    original = json.loads(route.calls[0].request.content)["messages"]
+    system, user = second["messages"]
+    assert system["role"] == "system" and system["content"].startswith(original[0]["content"])
+    assert "JSON Schema" in system["content"] and user == original[1]
 
 
 @respx.mock
@@ -345,6 +348,35 @@ def test_hosted_presets_use_their_own_endpoint_whatever_base_url_says(name, base
 def test_hosted_presets_need_a_key(name):
     with pytest.raises(NotConfigured):
         build_provider(LLMSettings(provider=name), Keys(None))
+
+
+@pytest.mark.parametrize("error", [
+    {"message": f"API key not valid. Please pass a valid API key. {KEY}"},
+    {"status": "INVALID_ARGUMENT", "details": [{"reason": "API_KEY_INVALID"}]},
+])
+@respx.mock
+async def test_gemini_bad_key_does_not_trigger_or_cache_fallback(error):
+    p = build_provider(LLMSettings(provider="gemini"), Keys())
+    route = respx.post(f"{GEMINI}/chat/completions").respond(400, json={"error": error})
+    with pytest.raises(NotAuthenticated) as e:
+        await p.classify_batch(views(1), PREFS)
+    assert KEY not in str(e.value) and route.call_count == 1
+    route.mock(return_value=o_msg(good(["p0"])))
+    await p.classify_batch(views(1), PREFS)
+    assert json.loads(route.calls[1].request.content)["response_format"]["type"] == "json_schema"
+
+
+@respx.mock
+async def test_gemini_schema_error_still_falls_back_and_repairs():
+    p = build_provider(LLMSettings(provider="gemini"), Keys())
+    route = respx.post(f"{GEMINI}/chat/completions").mock(side_effect=[
+        httpx.Response(400, json={"error": {"status": "INVALID_ARGUMENT", "message": "Unsupported json_schema"}}),
+        o_msg("not JSON"), o_msg(good(["p0"]))])
+    assert (await p.classify_batch(views(1), PREFS))[0].id == "p0"
+    fallback, repair = [json.loads(call.request.content) for call in route.calls[1:]]
+    assert fallback["response_format"] == repair["response_format"] == {"type": "json_object"}
+    assert [m["role"] for m in repair["messages"]] == ["system", "user", "assistant", "user"]
+    assert repair["messages"][:2] == fallback["messages"]
 
 
 @respx.mock
