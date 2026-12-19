@@ -40,3 +40,47 @@ def test_reject_out_of_range_file_port(tmp_path, port):
     (tmp_path / "config.json").write_text(json.dumps({"port": port}))
     with pytest.raises(ValueError, match="port out of range"):
         load_config({"OPPWIRE_DATA_DIR": str(tmp_path)})
+
+
+def test_invalid_json_error_names_config_file(tmp_path):
+    cfg_path = tmp_path / "config.json"
+    cfg_path.write_text("{not valid json", encoding="utf-8")
+    with pytest.raises(ValueError) as exc:
+        load_config({"OPPWIRE_DATA_DIR": str(tmp_path)})
+    message = str(exc.value)
+    assert str(cfg_path) in message
+    assert "config.json" in message
+    assert "invalid JSON" in message
+
+
+def test_non_object_json_error_names_config_file(tmp_path):
+    cfg_path = tmp_path / "config.json"
+    cfg_path.write_text(json.dumps(["not", "an", "object"]), encoding="utf-8")
+    with pytest.raises(ValueError) as exc:
+        load_config({"OPPWIRE_DATA_DIR": str(tmp_path)})
+    message = str(exc.value)
+    assert str(cfg_path) in message
+    assert "config.json" in message
+    assert "JSON object" in message
+
+
+def test_invalid_port_value_error_names_config_file_key_and_value(tmp_path):
+    cfg_path = tmp_path / "config.json"
+    cfg_path.write_text(json.dumps({"port": "not-a-port"}), encoding="utf-8")
+    with pytest.raises(ValueError) as exc:
+        load_config({"OPPWIRE_DATA_DIR": str(tmp_path)})
+    message = str(exc.value)
+    assert str(cfg_path) in message
+    assert "port" in message
+    assert "not-a-port" in message
+
+
+def test_invalid_tauri_origins_error_names_config_file_key_and_value(tmp_path):
+    cfg_path = tmp_path / "config.json"
+    cfg_path.write_text(json.dumps({"tauri_origins": "tauri://example"}), encoding="utf-8")
+    with pytest.raises(ValueError) as exc:
+        load_config({"OPPWIRE_DATA_DIR": str(tmp_path)})
+    message = str(exc.value)
+    assert str(cfg_path) in message
+    assert "tauri_origins" in message
+    assert "tauri://example" in message
