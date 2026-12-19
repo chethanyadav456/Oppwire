@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { PAIR_STEPS, PAIR_TOTAL, usePairingCode } from '../app/usePairingCode';
 import { useStore } from '../data/store';
+import { copyText } from '../lib/clipboard';
 import { Button, Dialog, PairingCode } from '../ui';
 import { ExtensionInstall } from './ExtensionInstall';
 
@@ -31,7 +32,7 @@ export function PairingDialog({ onClose }: { onClose: () => void }) {
       <details><summary className="body-sm">Extension not installed yet?</summary><ExtensionInstall /></details>
       {error ? <p className="body-sm" role="alert">{error}</p> : (
         <PairingCode code={code} secondsLeft={secondsLeft} totalSeconds={PAIR_TOTAL} steps={PAIR_STEPS}
-          onCopy={() => { void navigator.clipboard?.writeText(code); toast({ title: 'Code copied' }); }} onRegenerate={() => void regenerate()} />
+          onCopy={() => void copyText(code, toast, { copied: 'Code copied', failed: 'Could not copy code' })} onRegenerate={() => void regenerate()} />
       )}
     </Dialog>
   );
