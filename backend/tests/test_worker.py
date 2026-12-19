@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from itertools import count
 
 import pytest
@@ -7,7 +7,7 @@ from sqlalchemy import select
 from conftest import make_post
 from oppwire.db import utcnow
 from oppwire.llm.base import NotAuthenticated, NotConfigured, ProviderError, RateLimited
-from oppwire.models import Classification
+from oppwire.models import Classification, Post
 from oppwire.schemas import ClassificationOut, post_id
 
 HIRING = "We're hiring a Rust engineer. Apply by Friday, closes soon!"        # opportunity, urgent: prio 4, conf .7
@@ -71,6 +71,15 @@ async def test_provider_off_runs_only_the_builtin_classifier(ctx):
     cur = {i: [r for r in ctx.rows(i) if r.is_current] for i in ids}
     assert all(len(v) == 1 and v[0].provider == "builtin" for v in cur.values())
     assert cur[ids[0]][0].category == "opportunity" and cur[ids[1]][0].category == "noise"
+
+
+async def test_a_deadline_near_the_end_of_a_long_transcript_is_classified(ctx):
+    (pid,) = ctx.ingest("watch this video")
+    with ctx.app.state.session_factory() as s:
+        s.get(Post, pid).video_text = "intro " + "x" * 8000 + " The deadline is 2026-03-01."
+        s.commit()
+    await ctx.worker.run_once()
+    assert [r for r in ctx.rows(pid) if r.is_current][0].deadline == datetime(2026, 3, 1, tzinfo=UTC)
 
 
 async def test_gating_sends_important_or_unsure_posts_only(ctx):

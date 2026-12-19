@@ -26,6 +26,7 @@ log = logging.getLogger("oppwire.llm")
 MAX_ATTEMPTS = 2
 POLL_SECONDS = 5
 BUILTIN_CHUNK = 500
+VIDEO_TAIL = 1000  # a long transcript keeps its end: a deadline is often announced late
 
 
 def load_settings(db: Session) -> LLMSettings:
@@ -43,13 +44,25 @@ def save_settings(db: Session, s: LLMSettings) -> None:
     db.commit()
 
 
+def _keep_ends(text: str, limit: int, tail: int = VIDEO_TAIL) -> str:
+    """Cut text to limit chars but keep its end, so a deadline mentioned late survives."""
+    if len(text) <= limit:
+        return text
+    if limit <= 0:
+        return ""
+    tail = min(tail, limit // 2)
+    if tail <= 0:
+        return text[:limit]
+    return text[:limit - tail - 1] + "…" + text[-tail:]
+
+
 def _view(p: Post) -> PostView:
     text = p.text
     if p.media_text or p.video_text:  # the caption is cut so that a long one cannot push this text past what providers are sent
         image = f"\n[From image]\n{p.media_text}" if p.media_text else ""
-        # shortcut: only the start of a long transcript is classified, summarise it first if late deadlines get missed
         video = f"\n[From video]\n{p.video_text}" if p.video_text else ""
         head = p.text[:min(2000, MAX_POST_CHARS - len(image) - min(len(video), 1000))]
+        video = _keep_ends(video, MAX_POST_CHARS - len(head) - len(image))
         text = (head + image + video)[:MAX_POST_CHARS]
     return PostView(id=p.id, source=p.source, author=p.author, text=text, posted_at=p.posted_at)
 
