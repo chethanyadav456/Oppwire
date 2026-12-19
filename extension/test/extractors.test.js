@@ -13,7 +13,7 @@ const parseAll = (site, file, url) => {
 
 test('x: nested quote is not a separate post, promoted tweet yields null', () => {
   const posts = parseAll('x', 'home.html', 'https://x.com/home');
-  assert.equal(posts.length, 3);
+  assert.equal(posts.length, 5);
   const [a, b, ad] = posts;
   assert.equal(ad, null);
   assert.equal(a.native_id, '1900000000000000001');
@@ -42,7 +42,7 @@ test('linkedin: urn id, snowflake timestamp, nested reshare ignored, skeleton an
   const doc = loadFixture('linkedin', 'feed.html', 'https://www.linkedin.com/feed/');
   const ex = extractors.linkedin;
   const nodes = ex.findPostNodes(doc);
-  assert.equal(nodes.length, 3); // sponsoredContent is not an activity urn
+  assert.equal(nodes.length, 7); // sponsoredContent is not an activity urn
   const [a, b, skeleton] = nodes.map((n) => ex.parse(n));
   assert.equal(skeleton, null);
   assert.equal(a.native_id, '7000000000000000000');
@@ -121,7 +121,7 @@ test('host routing', () => {
 
 test('x: id-suffix timeline markup parses, reposts and quotes are one post, ads yield null', () => {
   const posts = parseAll('x', 'timeline.html', 'https://x.com/home');
-  assert.equal(posts.length, 2);
+  assert.equal(posts.length, 4);
   const [a, ad] = posts;
   assert.equal(ad, null);
   assert.equal(a.native_id, '2132014729333985765');
@@ -134,4 +134,104 @@ test('x: id-suffix timeline markup parses, reposts and quotes are one post, ads 
     { type: 'image', url: 'https://pbs.twimg.com/media/abc.jpg' },
     { type: 'video', url: 'https://pbs.twimg.com/amplify_video_thumb/1/img/v.jpg' },
   ]);
+});
+
+test('instagram: carousel images, comment spans, dotted/underscored handle, explore and reels skipped', () => {
+  const posts = parseAll('instagram', 'feed.html', 'https://www.instagram.com/');
+  assert.equal(posts.length, 5);
+  const carousel = posts[4];
+  assert.equal(carousel.native_id, 'Carousel_1-xy');
+  assert.equal(carousel.author, 'maker.studio_42');
+  assert.notEqual(carousel.author, 'explore');
+  assert.notEqual(carousel.author, 'reels');
+  assert.equal(carousel.author_url, 'https://www.instagram.com/maker.studio_42/');
+  assert.equal(carousel.text, 'Swipe through the studio carousel, three new pieces today.');
+  assert.equal(carousel.posted_at, '2026-12-11T10:00:00.000Z');
+  assert.equal(carousel.url, 'https://www.instagram.com/p/Carousel_1-xy/');
+  assert.deepEqual(carousel.media, [
+    { type: 'image', url: 'https://scontent.cdninstagram.com/v/t51.82787-15/slide1.jpg' },
+    { type: 'image', url: 'https://scontent.cdninstagram.com/v/t51.82787-15/slide2.jpg' },
+    { type: 'image', url: 'https://scontent.cdninstagram.com/v/t51.82787-15/slide3.jpg' },
+  ]);
+});
+
+test('linkedin: shared article image, multi-image, video poster and fallback selectors', () => {
+  const doc = loadFixture('linkedin', 'feed.html', 'https://www.linkedin.com/feed/');
+  const ex = extractors.linkedin;
+  const posts = ex.findPostNodes(doc).map((n) => ex.parse(n));
+  const article = posts[3];
+  assert.equal(article.native_id, '7310000000000000000');
+  assert.equal(article.author, 'Sam Sample');
+  assert.equal(article.author_url, 'https://www.linkedin.com/in/sam-sample/');
+  assert.equal(article.text, 'Sharing a write-up on synthetic fixtures.');
+  assert.equal(article.posted_at, activityTime('7310000000000000000'));
+  assert.deepEqual(article.media, [{ type: 'image', url: 'https://media.licdn.com/dms/image/article.jpg' }]);
+  const multi = posts[4];
+  assert.equal(multi.native_id, '7320000000000000000');
+  assert.equal(multi.author, 'Photo Person');
+  assert.deepEqual(multi.media, [
+    { type: 'image', url: 'https://media.licdn.com/dms/image/p1.jpg' },
+    { type: 'image', url: 'https://media.licdn.com/dms/image/p2.jpg' },
+    { type: 'image', url: 'https://media.licdn.com/dms/image/p3.jpg' },
+  ]);
+  const video = posts[5];
+  assert.equal(video.native_id, '7330000000000000000');
+  assert.equal(video.author, 'Video Person');
+  assert.equal(video.text, '');
+  assert.deepEqual(video.media, [{ type: 'video', url: 'https://media.licdn.com/dms/video/poster.jpg' }]);
+  const fallback = posts[6];
+  assert.equal(fallback.native_id, '7340000000000000000');
+  assert.equal(fallback.author, 'Fallback Person');
+  assert.equal(fallback.author_url, 'https://www.linkedin.com/in/fallback-person/');
+  assert.equal(fallback.text, 'Fallback description selector text.');
+  assert.deepEqual(fallback.media, []);
+});
+
+test('x: multi-image tweet and data-testid videoPlayer', () => {
+  const posts = parseAll('x', 'home.html', 'https://x.com/home');
+  const [, , , photos, video] = posts;
+  assert.equal(photos.native_id, '1900000000000000005');
+  assert.equal(photos.author, 'Photo Dev');
+  assert.equal(photos.text, 'Four angles of the same build');
+  assert.equal(photos.url, 'https://x.com/photo_dev/status/1900000000000000005');
+  assert.deepEqual(photos.media, [
+    { type: 'image', url: 'https://pbs.twimg.com/media/p1.jpg' },
+    { type: 'image', url: 'https://pbs.twimg.com/media/p2.jpg' },
+    { type: 'image', url: 'https://pbs.twimg.com/media/p3.jpg' },
+    { type: 'image', url: 'https://pbs.twimg.com/media/p4.jpg' },
+  ]);
+  assert.equal(video.native_id, '1900000000000000006');
+  assert.equal(video.author, 'Video Dev');
+  assert.deepEqual(video.media, [{ type: 'video', url: 'https://pbs.twimg.com/ext_tw_video_thumb/2/pu/img/v2.jpg' }]);
+});
+
+test('x: empty display name falls back to the handle, multi-photo attachments', () => {
+  const posts = parseAll('x', 'timeline.html', 'https://x.com/home');
+  assert.equal(posts.length, 4);
+  const [, , quiet, photos] = posts;
+  assert.equal(quiet.native_id, '2132014729333985766');
+  assert.equal(quiet.author, 'quiet_handle');
+  assert.equal(quiet.author_url, 'https://x.com/quiet_handle');
+  assert.equal(quiet.text, 'No display name, handle only');
+  assert.equal(photos.native_id, '2132014729333985767');
+  assert.deepEqual(photos.media, [
+    { type: 'image', url: 'https://pbs.twimg.com/media/t1.jpg' },
+    { type: 'image', url: 'https://pbs.twimg.com/media/t2.jpg' },
+  ]);
+});
+
+test('youtube: grid renderer, description-text snippet, shorts in rich item, full watch urls', () => {
+  const posts = parseAll('youtube', 'home.html', 'https://www.youtube.com/');
+  const [, , , grid, short] = posts;
+  assert.equal(grid.native_id, 'GridVid1234');
+  assert.equal(grid.author, 'Grid Channel');
+  assert.equal(grid.author_url, 'https://www.youtube.com/@gridchannel');
+  assert.equal(grid.text, 'Grid layout tips\nA description rendered by the grid card.');
+  assert.equal(grid.url, 'https://www.youtube.com/watch?v=GridVid1234');
+  assert.deepEqual(grid.media, [{ type: 'image', url: 'https://i.ytimg.com/vi/GridVid1234/hqdefault.jpg' }]);
+  assert.equal(short.native_id, 'NestedSh0rt');
+  assert.equal(short.author, 'Shorts Channel');
+  assert.equal(short.author_url, 'https://www.youtube.com/@shortschan');
+  assert.equal(short.text, 'Nested short');
+  assert.equal(short.url, 'https://www.youtube.com/watch?v=NestedSh0rt');
 });
