@@ -6,6 +6,7 @@ import { useStore } from '../data/store';
 import type { ProviderId } from '../data/types';
 import wordmark from '../assets/oppwire-horizontal-on-dark.svg';
 import wordmarkLight from '../assets/oppwire-horizontal.svg';
+import { copyText } from '../lib/clipboard';
 import { useTheme } from '../lib/theme';
 import { ExtensionInstall } from './ExtensionInstall';
 import { Banner, Button, ChipInput, PairingCode, ProviderCard, Stepper } from '../ui';
@@ -59,7 +60,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
               </div>
             ) : (
               <PairingCode code={code} secondsLeft={secondsLeft} totalSeconds={PAIR_TOTAL} steps={PAIR_STEPS}
-                onCopy={() => { void navigator.clipboard?.writeText(code); toast({ title: 'Code copied' }); }} onRegenerate={() => void regenerate()} />
+                onCopy={() => void copyText(code, toast, { copied: 'Code copied', failed: 'Could not copy code' })} onRegenerate={() => void regenerate()} />
             )}
           </div>
         ) : null}
