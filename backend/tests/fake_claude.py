@@ -29,6 +29,7 @@ if mode == "ok":
     ids = [p["id"] for p in json.loads(stdin)["posts"]]
     res = [{"id": i, "summary": "s", "category": "event", "priority": 4, "deadline": None, "tags": ["t"], "confidence": 0.9} for i in ids]
     out({"type": "result", "is_error": False, "result": "", "structured_output": {"results": res}})
+if mode == "empty": out({"type": "result", "is_error": False, "result": "", "structured_output": {"results": []}})
 if mode == "missing": out({"type": "result", "is_error": False, "result": "I could not produce structured output"})
 if mode == "badshape": out({"type": "result", "is_error": False, "structured_output": {"results": [{"id": "x", "category": "bogus"}]}})
 if mode == "exit1": sys.stderr.write("boom: something broke\n"); sys.exit(1)
@@ -59,3 +60,7 @@ class FakeClaude:
     def calls(self) -> list[dict]:
         d = self.dir / "calls"
         return [json.loads(p.read_text()) for p in sorted(d.glob("*.json"), key=lambda p: int(p.stem))] if d.exists() else []
+
+    def sent_ids(self) -> list[list[str]]:
+        """The post ids each call was sent, in call order."""
+        return [[p["id"] for p in json.loads(c["stdin"])["posts"]] for c in self.calls()]

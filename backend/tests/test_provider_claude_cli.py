@@ -4,15 +4,30 @@ import json
 import pytest
 
 from conftest import views
-from oppwire.llm.base import (MissingStructuredOutput, NotAuthenticated, ProviderError, RateLimited, SchemaError, UserPrefs, response_schema,
-                              system_prompt)
+from oppwire.llm.base import (MissingStructuredOutput, NotAuthenticated, NotConfigured, PostView, ProviderError, RateLimited, SchemaError,
+                              UserPrefs, response_schema, system_prompt)
 from oppwire.llm.claude_cli import ClaudeCodeCLIProvider
+from oppwire.schemas import ClassificationOut
 
 PREFS = UserPrefs(interests=["rust"])
 
 
 def arg(args, flag):
     return args[args.index(flag) + 1]
+
+
+def script_calls(monkeypatch, provider, *outcomes):
+    """Replaces _call: outcome n is raised if it is an exception, else call n classifies every post it is given."""
+    sent = []
+
+    async def call(posts, prefs):
+        sent.append([p.id for p in posts])
+        if isinstance(outcome := outcomes[len(sent) - 1], BaseException):
+            raise outcome
+        return [ClassificationOut(id=p.id, summary="s", category="event", priority=4, tags=[], confidence=0.9) for p in posts]
+
+    monkeypatch.setattr(provider, "_call", call)
+    return sent
 
 
 async def test_success_builds_the_documented_command(fake_claude, monkeypatch):
@@ -41,20 +56,36 @@ async def test_model_is_configurable(fake_claude):
     assert arg(fake_claude.calls()[0]["args"], "--model") == "sonnet"
 
 
-async def test_missing_structured_output_retries_once_with_half_the_batch(fake_claude):
-    fake_claude.script("missing", "ok")
-    res = await ClaudeCodeCLIProvider().classify_batch(views(4), PREFS)
-    calls = fake_claude.calls()
-    assert len(calls) == 2
-    assert len(json.loads(calls[1]["stdin"])["posts"]) == 2
-    assert [r.id for r in res] == ["p0", "p1"]
+async def test_empty_batch_makes_no_call(fake_claude):
+    assert await ClaudeCodeCLIProvider().classify_batch([], PREFS) == []
+    assert fake_claude.calls() == []
 
 
-async def test_missing_twice_gives_up(fake_claude):
-    fake_claude.script("missing")
+@pytest.mark.parametrize("n, halves", [
+    (2, [["p0"], ["p1"]]),
+    (4, [["p0", "p1"], ["p2", "p3"]]),
+    (5, [["p0", "p1"], ["p2", "p3", "p4"]]),
+])
+async def test_missing_structured_output_retries_both_halves(fake_claude, n, halves):
+    fake_claude.script("missing", "ok", "ok")
+    res = await ClaudeCodeCLIProvider().classify_batch(views(n), PREFS)
+    everyone = [f"p{i}" for i in range(n)]
+    assert fake_claude.sent_ids() == [everyone, *halves]
+    assert [r.id for r in res] == everyone
+
+
+async def test_missing_on_every_call_gives_up(fake_claude):
+    fake_claude.script("missing", "missing", "missing")
     with pytest.raises(MissingStructuredOutput):
         await ClaudeCodeCLIProvider().classify_batch(views(4), PREFS)
-    assert len(fake_claude.calls()) == 2
+    assert len(fake_claude.calls()) == 3, "the whole batch, then each half once"
+
+
+async def test_both_halves_failing_raises_the_last_retry_error(fake_claude):
+    fake_claude.script("missing", "exit1", "badshape")
+    with pytest.raises(SchemaError, match="schema validation failed"):
+        await ClaudeCodeCLIProvider().classify_batch(views(4), PREFS)
+    assert len(fake_claude.calls()) == 3
 
 
 async def test_single_post_is_not_retried(fake_claude):
@@ -65,21 +96,65 @@ async def test_single_post_is_not_retried(fake_claude):
 
 
 async def test_output_that_violates_the_schema_is_treated_like_missing(fake_claude):
-    fake_claude.script("badshape", "ok")
+    fake_claude.script("badshape", "ok", "ok")
     res = await ClaudeCodeCLIProvider().classify_batch(views(2), PREFS)
-    assert len(res) == 1 and len(fake_claude.calls()) == 2
+    assert [r.id for r in res] == ["p0", "p1"] and len(fake_claude.calls()) == 3
+
+
+@pytest.mark.parametrize("modes, survivors", [
+    (("missing", "missing", "ok"), ["p2", "p3"]),
+    (("missing", "badshape", "ok"), ["p2", "p3"]),
+    (("missing", "exit1", "ok"), ["p2", "p3"]),
+    (("missing", "ok", "missing"), ["p0", "p1"]),
+    (("missing", "ok", "exit1"), ["p0", "p1"]),
+], ids=["first-missing", "first-badshape", "first-exit1", "second-missing", "second-exit1"])
+async def test_one_failed_half_keeps_the_other_halfs_results(fake_claude, modes, survivors):
+    fake_claude.script(*modes)
+    res = await ClaudeCodeCLIProvider().classify_batch(views(4), PREFS)
+    assert [r.id for r in res] == survivors
+    everyone = ["p0", "p1", "p2", "p3"]
+    assert fake_claude.sent_ids() == [everyone, ["p0", "p1"], ["p2", "p3"]], "a failed first half must not skip the second"
+
+
+async def test_a_valid_empty_result_is_not_a_failure(fake_claude):
+    fake_claude.script("missing", "missing", "empty")
+    assert await ClaudeCodeCLIProvider().classify_batch(views(4), PREFS) == []
+    assert len(fake_claude.calls()) == 3
+
+
+@pytest.mark.parametrize("pause", [RateLimited, NotAuthenticated, NotConfigured])
+@pytest.mark.parametrize("after_success", [False, True], ids=["first-half", "second-half-after-success"])
+async def test_pause_errors_on_a_retry_abort_the_batch(monkeypatch, pause, after_success):
+    err = pause("stop")
+    provider = ClaudeCodeCLIProvider()
+    sent = script_calls(monkeypatch, provider, SchemaError("bad"), *([None] if after_success else []), err)
+    with pytest.raises(pause) as raised:
+        await provider.classify_batch(views(4), PREFS)
+    assert raised.value is err
+    assert len(sent) == 2 + after_success, "nothing runs after the pause"
+
+
+@pytest.mark.parametrize("exc", [RuntimeError, asyncio.CancelledError])
+async def test_unexpected_errors_and_cancellation_on_a_retry_propagate(monkeypatch, exc):
+    provider = ClaudeCodeCLIProvider()
+    sent = script_calls(monkeypatch, provider, SchemaError("bad"), None, exc("stop"))
+    with pytest.raises(exc):
+        await provider.classify_batch(views(4), PREFS)
+    assert len(sent) == 3
 
 
 async def test_nonzero_exit(fake_claude):
     fake_claude.script("exit1")
     with pytest.raises(ProviderError, match="exit 1.*boom"):
         await ClaudeCodeCLIProvider().classify_batch(views(2), PREFS)
+    assert len(fake_claude.calls()) == 1, "only a schema error splits the batch"
 
 
 async def test_not_logged_in(fake_claude):
     fake_claude.script("notlogged")
     with pytest.raises(NotAuthenticated, match="claude login"):
         await ClaudeCodeCLIProvider().classify_batch(views(2), PREFS)
+    assert len(fake_claude.calls()) == 1
 
 
 async def test_malformed_json(fake_claude):
@@ -92,6 +167,7 @@ async def test_rate_limit_is_distinguished(fake_claude):
     fake_claude.script("ratelimit")
     with pytest.raises(RateLimited):
         await ClaudeCodeCLIProvider().classify_batch(views(2), PREFS)
+    assert len(fake_claude.calls()) == 1
 
 
 async def test_concurrency_is_one(fake_claude):
@@ -100,6 +176,13 @@ async def test_concurrency_is_one(fake_claude):
     await asyncio.gather(p.classify_batch(views(1), PREFS), ClaudeCodeCLIProvider().classify_batch(views(1), PREFS))
     a, b = sorted(fake_claude.calls(), key=lambda c: c["start"])
     assert b["start"] >= a["end"], "second call started before the first finished"
+
+
+async def test_a_split_retry_holds_the_lock_for_all_three_calls(fake_claude):
+    fake_claude.script("missing", "ok", "ok", "missing", "ok", "ok")
+    a, b = ([PostView(id=f"{k}{i}", source="x", text="t") for i in range(4)] for k in "ab")
+    await asyncio.gather(ClaudeCodeCLIProvider().classify_batch(a, PREFS), ClaudeCodeCLIProvider().classify_batch(b, PREFS))
+    assert [ids[0][0] for ids in fake_claude.sent_ids()] in (list("aaabbb"), list("bbbaaa")), "another batch ran between the retries"
 
 
 async def test_timeout_kills_the_process(fake_claude):

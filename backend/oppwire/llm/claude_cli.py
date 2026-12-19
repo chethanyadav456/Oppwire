@@ -103,8 +103,22 @@ class ClaudeCodeCLIProvider:
             except SchemaError:
                 if len(posts) < 2:
                     raise
-                # Retry once with half the batch; the other half stays unclassified and is picked up on a later cycle.
-                return await self._call(posts[: len(posts) // 2], prefs)
+
+            mid = len(posts) // 2
+            results: list[ClassificationOut] = []
+            failures: list[ProviderError] = []
+            for half in (posts[:mid], posts[mid:]):
+                try:
+                    results.extend(await self._call(half, prefs))
+                except (RateLimited, NotAuthenticated, NotConfigured):
+                    raise
+                except ProviderError as e:
+                    log.warning("Claude CLI retry failed for %d of %d posts (%s)", len(half), len(posts), type(e).__name__)
+                    failures.append(e)
+            # An empty result can be valid. Only raise when both calls failed.
+            if len(failures) == 2:
+                raise failures[-1]
+            return results
 
     @staticmethod
     async def _version(exe: str) -> str | None:

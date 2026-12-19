@@ -4,6 +4,7 @@ import { useStore } from '../data/store';
 import { detailPost } from '../data/view';
 import { relAgo } from '../lib/time';
 import { getSetting, setSetting } from '../lib/settings';
+import { shouldResumeOnBlur } from '../lib/toastQueue';
 import { useMedia } from '../lib/useMedia';
 import { showUpdate } from '../lib/update';
 import { useTheme } from '../lib/theme';
@@ -171,11 +172,15 @@ export function Shell() {
 }
 
 function Toasts() {
-  const { toasts, dismissToast } = useStore();
+  const { toasts, dismissToast, setToastHovered, setToastFocused } = useStore();
   return (
     <div className="toasts" aria-label="Notifications">
       {toasts.map((t) => (
         <Toast key={t.id} tone={t.tone} title={t.title} onClose={() => dismissToast(t.id)}
+          onMouseEnter={() => setToastHovered(t.id, true)}
+          onMouseLeave={() => setToastHovered(t.id, false)}
+          onFocus={() => setToastFocused(t.id, true)}
+          onBlur={(e) => { if (shouldResumeOnBlur(e.currentTarget, e.relatedTarget)) setToastFocused(t.id, false); }}
           action={t.undo ? <Button variant="ghost" size="sm" onClick={() => { t.undo?.(); dismissToast(t.id); }}>Undo</Button> : undefined}>{t.body}</Toast>
       ))}
     </div>

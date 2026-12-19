@@ -7,6 +7,7 @@ from sqlalchemy import select
 from conftest import make_post
 from oppwire.db import utcnow
 from oppwire.llm.base import NotAuthenticated, NotConfigured, ProviderError, RateLimited
+from oppwire.llm.claude_cli import ClaudeCodeCLIProvider
 from oppwire.models import Classification, Post
 from oppwire.schemas import ClassificationOut, post_id
 
@@ -166,6 +167,72 @@ async def test_posts_missing_from_the_response_get_an_error_row(ctx):
     stats = await ctx.worker.run_once()
     assert (stats["classified"], stats["errors"]) == (1, 1)
     assert any(r.error and "no result" in r.error for r in ctx.rows(b))
+
+
+@pytest.fixture
+def cli(ctx, fake_claude):
+    """The real ClaudeCodeCLIProvider behind the worker, talking to the fake `claude`."""
+    ctx.worker.build = lambda s, secrets: ClaudeCodeCLIProvider()
+    return fake_claude
+
+
+def ingest_eligible(ctx, n=4):
+    """n distinguishable posts the built-in classifier hands to the LLM, plus one it does not."""
+    return ctx.ingest(*[f"{HIRING} (opening {i})" for i in range(n)], GIVEAWAY)[:n]
+
+
+def summary(rows):
+    return [(r.provider, r.is_current, r.error) for r in rows]
+
+
+async def test_split_retry_classifies_every_post_and_charges_none(ctx, cli):
+    ids = ingest_eligible(ctx)
+    ctx.configure()
+    cli.script("missing", "ok", "ok")
+    stats = await ctx.worker.run_once()
+    first, *halves = cli.sent_ids()
+    assert set(first) == set(ids), "the whole eligible batch was sent first"
+    assert halves == [first[:2], first[2:]], "then each half exactly once"
+    assert (stats["classified"], stats["errors"]) == (4, 0)
+    for i in ids:
+        assert summary(ctx.rows(i)) == [("builtin", False, None), ("claude_cli", True, None)]
+
+
+@pytest.mark.parametrize("modes, bad", [(("missing", "exit1", "ok"), 0), (("missing", "ok", "exit1"), 1)],
+                         ids=["first-half-fails", "second-half-fails"])
+async def test_a_failed_half_is_charged_only_to_its_own_posts(ctx, cli, modes, bad):
+    ingest_eligible(ctx)
+    ctx.configure()
+    cli.script(*modes)
+    stats = await ctx.worker.run_once()
+    sent = cli.sent_ids()
+    assert len(sent) == 3, "the whole batch, then each half"
+    failed, kept = sent[1 + bad], sent[2 - bad]
+    assert (stats["classified"], stats["errors"]) == (2, 2)
+    for i in kept:
+        assert summary(ctx.rows(i)) == [("builtin", False, None), ("claude_cli", True, None)]
+    for i in failed:
+        builtin, error = ctx.rows(i)
+        assert (builtin.provider, builtin.is_current, error.provider, error.is_current) == ("builtin", True, "claude_cli", False)
+        assert "no result" in error.error
+    cli.script("ok")
+    await ctx.worker.run_once()
+    assert [set(ids) for ids in cli.sent_ids()] == [set(failed)], "only the failed posts are offered again"
+    for i in failed:
+        *history, last = ctx.rows(i)
+        assert [bool(r.error) for r in history] == [False, True], "one attempt was spent"
+        assert (last.provider, last.is_current, last.error) == ("claude_cli", True, None)
+
+
+@pytest.mark.parametrize("mode, skipped", [("ratelimit", "rate_limited"), ("notlogged", "auth")])
+async def test_a_pause_during_the_retry_persists_nothing_and_spends_no_attempts(ctx, cli, mode, skipped):
+    ids = ingest_eligible(ctx)
+    ctx.configure()
+    cli.script("missing", "ok", mode)
+    assert (await ctx.worker.run_once())["skipped"] == skipped
+    assert len(cli.sent_ids()) == 3 and ctx.worker.paused_until > ctx.clock[0]
+    for i in ids:
+        assert summary(ctx.rows(i)) == [("builtin", True, None)], "not even the half that succeeded is stored"
 
 
 async def test_unexpected_exception_does_not_crash_the_worker(ctx):
