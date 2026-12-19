@@ -75,10 +75,12 @@ export interface CheckboxProps { label: string; hint?: string; isChecked?: boole
 export interface RadioGroupProps { options: { value: string; label: string; hint?: string; disabled?: boolean }[]; value?: string; defaultValue?: string; onChange?: (v: string) => void; label?: string; name?: string; }
 export interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> { label?: string; hint?: string; }
 export interface MediaItem { kind: 'image' | 'video'; src?: string; alt: string; duration?: string; }
-export interface MediaStripProps { items: MediaItem[]; more?: number; }
+export interface MediaStripProps { items: MediaItem[]; more?: number; /** Opens the original post; when set, each media tile becomes a button. */ onOpen?: () => void; }
 export interface WhyRankedProps { priority: 1 | 2 | 3 | 4 | 5; matched?: string[]; boosts?: string[]; classifier?: string; model?: string; confidence?: number; onReclassify?: () => void; category?: Category; taste?: number; onCorrect?: (c: Category) => void; }
-export interface DetailPost extends Omit<PostCardProps, 'state' | 'compact' | 'tags' | 'isNew'> { original?: string; mediaText?: string; mediaFailed?: boolean; videoText?: string; videoFrom?: 'captions' | 'speech'; videoFailed?: boolean; date?: string; media?: MediaItem[]; moreMedia?: number; notes?: string; why?: Omit<WhyRankedProps, 'priority' | 'onReclassify' | 'onCorrect' | 'category'>; }
-export interface DetailPanelProps { post: DetailPost; defaultTab?: 'summary' | 'original' | 'why' | 'notes'; isOverlay?: boolean; onClose?: () => void; onOpen?: () => void; onSave?: () => void; onDone?: () => void; onDismiss?: () => void; onReclassify?: () => void; onCorrect?: (c: Category) => void; onNotesChange?: (notes: string) => void; }
+export type ToastTone = 'neutral' | 'ok' | 'warn' | 'error';
+export interface ToastMessage { title: string; body?: string; tone?: ToastTone; }
+export interface DetailPost extends Omit<PostCardProps, 'state' | 'compact' | 'tags' | 'isNew'> { original?: string; url?: string | null; mediaText?: string; mediaFailed?: boolean; videoText?: string; videoFrom?: 'captions' | 'speech'; videoFailed?: boolean; date?: string; media?: MediaItem[]; moreMedia?: number; notes?: string; why?: Omit<WhyRankedProps, 'priority' | 'onReclassify' | 'onCorrect' | 'category'>; }
+export interface DetailPanelProps { post: DetailPost; defaultTab?: 'summary' | 'original' | 'why' | 'notes'; isOverlay?: boolean; onClose?: () => void; onOpen?: () => void; onSave?: () => void; onDone?: () => void; onDismiss?: () => void; onReclassify?: () => void; onCorrect?: (c: Category) => void; onNotesChange?: (notes: string) => void; onToast?: (t: ToastMessage) => void; }
 export interface DialogProps { title: string; description?: string; children?: ReactNode; footer?: ReactNode; size?: 'md' | 'sm'; onClose?: () => void; isContained?: boolean; }
 export interface SkeletonProps { kind?: 'card' | 'row'; count?: number; label?: string; }
 

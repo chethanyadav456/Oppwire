@@ -1,4 +1,5 @@
 import { forwardRef, useId, useState } from 'react';
+import { copyText } from '../lib/clipboard';
 import { Button } from './Button';
 import { CategoryChip } from './CategoryChip';
 import { cx } from './cx';
@@ -10,10 +11,19 @@ import { Tabs } from './Tabs';
 import { Textarea } from './Textarea';
 import { Tooltip } from './Tooltip';
 import { WhyRanked } from './WhyRanked';
-import type { DetailPanelProps } from './types';
+import type { DetailPanelProps, ToastMessage } from './types';
+
+/** Copies the post link and reports success or failure through the app toast. */
+export function CopyLinkButton({ url, onToast }: { url?: string | null; onToast?: (t: ToastMessage) => void }) {
+  return (
+    <Button variant="secondary" size="sm" icon="copy" onClick={() => void copyText(url, (t) => onToast?.(t))}>
+      Copy link
+    </Button>
+  );
+}
 
 export const DetailPanel = forwardRef<HTMLElement, DetailPanelProps>(function DetailPanel(
-  { post, defaultTab = 'summary', isOverlay: overlay, onClose, onOpen, onSave, onDone, onDismiss, onReclassify, onCorrect, onNotesChange },
+  { post, defaultTab = 'summary', isOverlay: overlay, onClose, onOpen, onSave, onDone, onDismiss, onReclassify, onCorrect, onNotesChange, onToast },
   ref,
 ) {
   const [tab, setTab] = useState<string>(defaultTab);
@@ -30,7 +40,7 @@ export const DetailPanel = forwardRef<HTMLElement, DetailPanelProps>(function De
         {post.mediaFailed ? <p>Couldn't read the image.</p> : null}
         {post.videoText ? <><Subhead className="overline">{post.videoFrom === 'captions' ? 'From captions' : 'From speech'}</Subhead>{post.videoText.split('\n').map((l, i) => <p key={i}>{l}</p>)}</> : null}
         {post.videoFailed ? <p>Couldn't read the video.</p> : null}
-        {post.media ? <MediaStrip items={post.media} more={post.moreMedia} /> : null}
+        {post.media ? <MediaStrip items={post.media} more={post.moreMedia} onOpen={onOpen} /> : null}
       </div>
     );
   } else if (tab === 'why') {
@@ -42,7 +52,7 @@ export const DetailPanel = forwardRef<HTMLElement, DetailPanelProps>(function De
     body = (
       <div className="ow-detail__summary">
         <p>{post.summary}</p>
-        {post.media ? <MediaStrip items={post.media} more={post.moreMedia} /> : null}
+        {post.media ? <MediaStrip items={post.media} more={post.moreMedia} onOpen={onOpen} /> : null}
         {post.why ? (
           <div className="ow-detail__whyline">
             <Icon name="info" size={14} />
@@ -71,6 +81,7 @@ export const DetailPanel = forwardRef<HTMLElement, DetailPanelProps>(function De
       </div>
       <div className="ow-detail__actions">
         <Button variant="primary" size="sm" icon="external-link" kbd="o" onClick={onOpen}>Open original</Button>
+        <CopyLinkButton url={post.url} onToast={onToast} />
         <Button variant="secondary" size="sm" icon={post.isSaved ? 'bookmark-check' : 'bookmark'} aria-pressed={post.isSaved ? 'true' : 'false'} onClick={onSave}>{post.isSaved ? 'Saved' : 'Save'}</Button>
         <Button variant="secondary" size="sm" icon="check" onClick={onDone}>Done</Button>
         <Button variant="ghost" size="sm" icon="x" onClick={onDismiss}>Dismiss</Button>

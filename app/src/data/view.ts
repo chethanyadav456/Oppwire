@@ -23,7 +23,7 @@ export function detailPost(p: Post, f: PostFlags = {/* empty */}): DetailPost {
   return {
     source: p.source, author: p.author, seenAgo: relAgo(p.seenAt), title: p.title, summary: p.summary, category: p.category, priority: p.priority,
     daysLeft: d?.daysLeft, hoursLeft: d?.hoursLeft, minutesLeft: d?.minutesLeft, deadlineVerb: p.deadlineVerb, isSaved: !!f.saved, date: p.deadline ? absDate(p.deadline) : undefined,
-    original: p.text, mediaText: p.mediaText || undefined, mediaFailed: p.mediaStatus === 'failed', videoText: p.videoText || undefined, videoFrom: p.videoSource ?? undefined, videoFailed: p.videoStatus === 'failed', media: p.media.length ? p.media : undefined, notes: f.notes,
+    original: p.text, url: p.url, mediaText: p.mediaText || undefined, mediaFailed: p.mediaStatus === 'failed', videoText: p.videoText || undefined, videoFrom: p.videoSource ?? undefined, videoFailed: p.videoStatus === 'failed', media: p.media.length ? p.media : undefined, notes: f.notes,
     why: c ? {
       matched: c.matched, boosts: c.boosts, taste: c.taste,
       // A corrected category is the user's call: the model and its confidence no longer describe it.
