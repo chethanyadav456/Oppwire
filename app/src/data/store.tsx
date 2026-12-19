@@ -6,6 +6,7 @@ import { applyRules, interestsFrom } from '../lib/rank';
 import type { BoostRule, PairedBrowser, Post, PostFlags, Preferences, SourceInfo } from './types';
 import { getSetting, setSetting } from '../lib/settings';
 import { feedbackSync, judgement, pastFeedback, type Outbox } from '../lib/feedbackSync';
+import { ToastQueue } from '../lib/toastQueue';
 import type { Category } from '../ui';
 
 export interface ToastItem { id: number; title: string; body?: string; tone?: 'neutral' | 'ok' | 'warn' | 'error'; undo?: () => void }
@@ -36,6 +37,8 @@ interface Store {
   toasts: ToastItem[];
   toast: (t: Omit<ToastItem, 'id'>) => void;
   dismissToast: (id: number) => void;
+  setToastHovered: (id: number, hovered: boolean) => void;
+  setToastFocused: (id: number, focused: boolean) => void;
 }
 
 const Ctx = createContext<Store | null>(null);
@@ -83,6 +86,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [aiError, setAiError] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const seq = useRef(0);
+  const toastQueue = useRef<ToastQueue<ToastItem> | null>(null);
+  if (toastQueue.current === null) toastQueue.current = new ToastQueue<ToastItem>({ onChange: setToasts });
+  useEffect(() => () => { toastQueue.current?.dispose(); }, []);
   const live = mode === 'live';
 
   // One getLlm -> putLlm at a time, each sending the newest preferences, so an older request never overwrites a newer edit.
@@ -202,12 +208,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (live) { await backend.revokeDevice(id); await refreshDevices(); } else setMockDevices((d) => d.filter((x) => x.id !== id));
   }, [live, refreshDevices]);
 
-  const dismissToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
+  const dismissToast = useCallback((id: number) => { toastQueue.current?.dismiss(id); }, []);
+  const setToastHovered = useCallback((id: number, hovered: boolean) => { toastQueue.current?.setHovered(id, hovered); }, []);
+  const setToastFocused = useCallback((id: number, focused: boolean) => { toastQueue.current?.setFocused(id, focused); }, []);
   const toast = useCallback((t: Omit<ToastItem, 'id'>) => {
     const id = ++seq.current;
-    setToasts((xs) => [...xs, { ...t, id }]);
-    setTimeout(() => dismissToast(id), t.undo ? 8000 : 5000);
-  }, [dismissToast]);
+    toastQueue.current?.push({ ...t, id });
+  }, []);
 
   // Sample posts already include their boosts.
   const posts = useMemo(() => (live ? livePosts.map((p) => applyRules(p, rules)) : MOCK_POSTS), [live, livePosts, rules]);
@@ -225,9 +232,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const value = useMemo<Store>(() => ({
     mode, connection, retryIn, backendError, posts, postsLoading, flags, setFlag, correct,
     devices, refreshDevices, removeDevice, sources, setSourceEnabled, prefs, setPrefs, rules, setRules,
-    aiError, setAiError, toasts, toast, dismissToast,
+    aiError, setAiError, toasts, toast, dismissToast, setToastHovered, setToastFocused,
   }), [mode, connection, retryIn, backendError, posts, postsLoading, flags, setFlag, correct,
     devices, refreshDevices, removeDevice, sources, setSourceEnabled, prefs, setPrefs, rules, setRules,
-    aiError, toasts, toast, dismissToast]);
+    aiError, toasts, toast, dismissToast, setToastHovered, setToastFocused]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

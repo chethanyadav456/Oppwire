@@ -39,7 +39,11 @@ export interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement> {
 }
 export interface SwitchProps { label?: string; 'aria-label'?: string; isChecked?: boolean; isDefaultChecked?: boolean; onChange?: (on: boolean) => void; isDisabled?: boolean; }
 export interface BannerProps { tone?: 'error' | 'warn' | 'info' | 'ok'; title?: string; icon?: IconName; action?: ReactNode; children?: ReactNode; }
-export interface ToastProps { tone?: 'neutral' | 'ok' | 'warn' | 'error'; title: string; icon?: IconName; action?: ReactNode; onClose?: (() => void) | null; children?: ReactNode; }
+export interface ToastProps {
+  tone?: 'neutral' | 'ok' | 'warn' | 'error'; title: string; icon?: IconName; action?: ReactNode; onClose?: (() => void) | null;
+  onMouseEnter?: () => void; onMouseLeave?: () => void; onFocus?: () => void; onBlur?: (event: React.FocusEvent<HTMLDivElement>) => void;
+  children?: ReactNode;
+}
 export interface EmptyStateProps { icon?: IconName; title: string; action?: ReactNode; size?: 'md' | 'lg'; children?: ReactNode; }
 
 
