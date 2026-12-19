@@ -38,7 +38,6 @@ export function createOverlay({
   const layer = el(doc, 'div', 'layer');
   const panel = el(doc, 'aside', 'panel');
   const head = el(doc, 'h4'); const title = el(doc, 'span', '', 'Oppwire debug'); const toggle = el(doc, 'button', '', '–');
-  toggle.setAttribute('aria-label', 'Collapse panel');
   head.append(title, toggle);
   const body = el(doc, 'div', 'body');
   const rows = {/* empty */};
@@ -48,7 +47,14 @@ export function createOverlay({
   body.insertBefore(bar, rows.counts.parentNode); body.append(log);
   panel.append(head, body);
   shadow.append(layer, panel);
-  toggle.addEventListener('click', () => { panel.classList.toggle('collapsed'); toggle.textContent = panel.classList.contains('collapsed') ? '+' : '–'; });
+  const setCollapsed = (collapsed) => {
+    panel.classList.toggle('collapsed', collapsed);
+    toggle.textContent = collapsed ? '+' : '–';
+    toggle.setAttribute('aria-expanded', String(!collapsed));
+    toggle.setAttribute('aria-label', collapsed ? 'Expand panel' : 'Collapse panel');
+  };
+  toggle.addEventListener('click', () => setCollapsed(!panel.classList.contains('collapsed')));
+  setCollapsed(false);
   doc.documentElement.append(host);
 
   const tracked = new Map(); // node -> { state, reason, shownAt, box }

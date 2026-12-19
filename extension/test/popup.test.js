@@ -5,10 +5,11 @@ import { installChrome, loadHtml } from './helpers.js';
 
 let refresh; // the popup's 5-second render
 
-async function openPopup(name) {
+async function openPopup(name, setup = () => {}) {
   const data = installChrome();
   data.autorun = { state: 'done', results: { x: { status: 'done', collected: 3 } } };
   chrome.runtime = { sendMessage: async () => ({/* empty */}) };
+  setup(data);
   const { window } = loadHtml('../popup/popup.html', 'chrome-extension://test/popup/popup.html');
   globalThis.document = window.document;
   globalThis.matchMedia = () => ({ matches: false });
@@ -21,6 +22,8 @@ async function openPopup(name) {
 
   return window.document;
 }
+
+const waitFor = async (fn) => { for (let i = 0; i < 100 && !fn(); i++) await new Promise((r) => setTimeout(r, 10)); };
 
 test('popup builds and renders the auto-scroll rows, including last-run results', async () => {
   const doc = await openPopup('auto');
@@ -42,6 +45,56 @@ test('Flush now delegates to the worker and renders its updated status', async (
   for (let i = 0; i < 100 && !status().includes('rejected'); i++) await new Promise((r) => setTimeout(r, 10));
   assert.deepEqual(messages, [{ type: 'flush-now' }]);
   assert.match(status(), /rejected/);
+});
+
+test('Save reports an invalid port and confirms a saved one', async () => {
+  const doc = await openPopup('port');
+  const port = doc.getElementById('port');
+  const msg = () => doc.getElementById('port-msg').textContent;
+  port.value = '80';
+  doc.getElementById('save-port').click();
+  await waitFor(() => msg());
+  assert.match(msg(), /1024 to 65535/);
+  port.value = '48000';
+  doc.getElementById('save-port').click();
+  await waitFor(() => /Saved/.test(msg()));
+  assert.match(msg(), /48000/);
+});
+
+test('Flush now reports what the worker sent and dropped', async () => {
+  const doc = await openPopup('flush-msg');
+  chrome.runtime.sendMessage = async () => ({ sent: 7, dropped: 2 });
+  doc.getElementById('flush').click();
+  const msg = () => doc.getElementById('flush-msg').textContent;
+  await waitFor(() => msg());
+  assert.match(msg(), /7 sent/);
+  assert.match(msg(), /2 dropped/);
+});
+
+test('Escape closes the pair popover and returns focus to its toggle', async () => {
+  const doc = await openPopup('escape');
+  const toggle = doc.getElementById('pair-toggle');
+  const pop = doc.getElementById('pair-pop');
+  const escape = () => doc.dispatchEvent(new doc.defaultView.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  escape();
+  assert.equal(pop.hidden, true, 'a closed popover stays closed');
+  toggle.click();
+  assert.equal(pop.hidden, false);
+  assert.equal(doc.activeElement, doc.getElementById('code'));
+  escape();
+  assert.equal(pop.hidden, true);
+  assert.equal(doc.activeElement, toggle);
+});
+
+test('auto-status shows the next scheduled run when periodic Auto-Scroll is on', async () => {
+  const when = Date.now() + 2 * 3600_000;
+  const doc = await openPopup('alarm', (data) => {
+    data.settings = { auto: { enabled: true, everyHours: 2 } };
+    chrome.alarms = { get: async (name) => ({ name, scheduledTime: when }) };
+  });
+  const status = doc.getElementById('auto-status').textContent;
+  assert.match(status, /Next auto run/);
+  assert.ok(status.includes(new Date(when).toLocaleTimeString()));
 });
 
 test('concurrent health and flush patches retain both updates', async (t) => {
