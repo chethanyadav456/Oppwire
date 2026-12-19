@@ -82,14 +82,20 @@ test('closed Shadow DOM + panel toggle', () => {
     assert.ok(panel);
     assert.ok(toggle);
     assert.equal(toggle.textContent, '–');
+    assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+    assert.equal(toggle.getAttribute('aria-label'), 'Collapse panel');
 
     toggle.click();
     assert.ok(panel.classList.contains('collapsed'));
     assert.equal(toggle.textContent, '+');
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+    assert.equal(toggle.getAttribute('aria-label'), 'Expand panel');
 
     toggle.click();
     assert.equal(panel.classList.contains('collapsed'), false);
     assert.equal(toggle.textContent, '–');
+    assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+    assert.equal(toggle.getAttribute('aria-label'), 'Collapse panel');
     o.destroy();
   } finally {
     spy.restore();
