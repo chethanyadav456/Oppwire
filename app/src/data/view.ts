@@ -1,6 +1,6 @@
 import type { DetailPost, FeedRow, PostCardProps } from '../ui';
 import type { Post, PostFlags } from './types';
-import { absDate, relAgo, until } from '../lib/time';
+import { absDate, relAgo, until } from '../lib/time.ts';
 
 const left = (p: Post) => until(p.deadline) ?? undefined;
 

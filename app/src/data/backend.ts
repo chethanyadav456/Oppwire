@@ -2,8 +2,8 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { LearningView, LlmSettings, LlmTestResult, LlmView, MediaView, PairedBrowser, Post } from './types';
 import type { FeedbackPatch } from '../lib/feedbackSync';
-import { relAgo } from '../lib/time';
-import { mediaSync } from '../lib/mediaSync';
+import { relAgo } from '../lib/time.ts';
+import { mediaSync } from '../lib/mediaSync.ts';
 
 export const inTauri = (): boolean => '__TAURI_INTERNALS__' in window;
 

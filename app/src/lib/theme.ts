@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { getSetting, setSetting } from './settings';
+import { getSetting, setSetting } from './settings.ts';
 
 export type ThemePref = 'dark' | 'light' | 'system';
 export type Theme = 'dark' | 'light';

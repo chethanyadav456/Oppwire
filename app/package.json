@@ -10,7 +10,7 @@
     "build": "tsc --noEmit && vite build",
     "tauri:build": "scripts/build-sidecar.sh && tauri build",
     "sidecar": "scripts/build-sidecar.sh",
-    "test": "node --test --experimental-strip-types src/lib/*.test.ts scripts/*.test.mjs"
+    "test": "node --test --experimental-strip-types src/lib/*.test.ts src/data/*.test.ts scripts/*.test.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "2.13.0",
