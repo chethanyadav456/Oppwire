@@ -36,20 +36,34 @@ test('copyText reports a synchronous clipboard failure', async () => {
 
 test('copyText does not touch the clipboard without text', async () => {
   const { toasts, notify } = collect();
-  let calls = 0;
-  await copyText(undefined, notify, { clipboard: { writeText: async () => { calls++; } } });
-  assert.equal(calls, 0);
+  await copyText(undefined, notify, {
+    get clipboard(): never { assert.fail('Unexpected clipboard access'); },
+  });
   assert.deepEqual(toasts, [{ title: 'Nothing to copy', tone: 'warn' }]);
 });
 
-test('copyText uses the caller titles for something that is not a link', async () => {
+test('copyText reports a failure when reading the clipboard itself is blocked', async () => {
   const { toasts, notify } = collect();
-  await copyText('123456', notify, { clipboard: { writeText: async () => {/* empty */} }, copied: 'Code copied', failed: 'Could not copy code' });
+  await copyText('test', notify, {
+    get clipboard(): never { throw new Error('blocked'); },
+  });
+  assert.deepEqual(toasts, [{ title: 'Could not copy link', body: 'blocked', tone: 'error' }]);
+});
+
+test('copyText uses the caller success title', async () => {
+  const { toasts, notify } = collect();
+  await copyText('123456', notify, {
+    clipboard: { writeText: async () => undefined },
+    copied: 'Code copied',
+  });
   assert.deepEqual(toasts, [{ title: 'Code copied', tone: 'ok' }]);
 });
 
 test('copyText uses the caller failure title too', async () => {
   const { toasts, notify } = collect();
-  await copyText('123456', notify, { clipboard: { writeText: () => Promise.reject(new Error('denied')) }, copied: 'Code copied', failed: 'Could not copy code' });
+  await copyText('123456', notify, {
+    clipboard: { writeText: () => Promise.reject(new Error('denied')) },
+    failed: 'Could not copy code',
+  });
   assert.deepEqual(toasts, [{ title: 'Could not copy code', body: 'denied', tone: 'error' }]);
 });

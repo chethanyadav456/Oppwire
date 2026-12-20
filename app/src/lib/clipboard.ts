@@ -5,9 +5,7 @@ export interface ClipboardLike {
 }
 
 export interface CopyOptions {
-  /** Defaults to the browser clipboard. */
   clipboard?: ClipboardLike;
-  /** Toast title when the write succeeds; the failure title is `failed`. */
   copied?: string;
   failed?: string;
 }
@@ -16,28 +14,23 @@ export interface CopyOptions {
  * Copies text and reports the outcome through `notify`, so a missing clipboard
  * or a rejected write never surfaces as an unhandled rejection.
  */
-export function copyText(
+export async function copyText(
   text: string | null | undefined,
   notify: (t: ToastMessage) => void,
-  { clipboard = typeof navigator === 'undefined' ? undefined : navigator.clipboard, copied = 'Link copied', failed = 'Could not copy link' }: CopyOptions = {},
+  options: CopyOptions = {},
 ): Promise<void> {
   if (!text) {
     notify({ title: 'Nothing to copy', tone: 'warn' });
-    return Promise.resolve();
+    return;
   }
-  let write: Promise<void> | undefined;
+  const { copied = 'Link copied', failed = 'Could not copy link' } = options;
   try {
-    write = clipboard?.writeText?.(text);
+    const clipboard = 'clipboard' in options ? options.clipboard : globalThis.navigator?.clipboard;
+    if (!clipboard?.writeText) throw new Error('Clipboard is not available.');
+    await clipboard.writeText(text);
   } catch (e) {
     notify({ title: failed, body: e instanceof Error ? e.message : String(e), tone: 'error' });
-    return Promise.resolve();
+    return;
   }
-  if (!write) {
-    notify({ title: failed, body: 'Clipboard is not available.', tone: 'error' });
-    return Promise.resolve();
-  }
-  return write.then(
-    () => { notify({ title: copied, tone: 'ok' }); },
-    (e: unknown) => { notify({ title: failed, body: e instanceof Error ? e.message : String(e), tone: 'error' }); },
-  );
+  notify({ title: copied, tone: 'ok' });
 }
