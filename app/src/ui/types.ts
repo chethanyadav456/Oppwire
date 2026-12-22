@@ -8,7 +8,7 @@ export type IconName =
   | 'cpu' | 'search' | 'chevron-down' | 'eye-off' | 'link' | 'circle-check' | 'circle-x' | 'info' | 'radio'
   | 'sun' | 'list' | 'table-2' | 'plug' | 'copy' | 'command' | 'arrow-right' | 'chevron-left' | 'chevron-right'
   | 'filter' | 'corner-down-left' | 'settings' | 'bookmark-check' | 'sliders-horizontal'
-  | 'image' | 'plus' | 'globe' | 'monitor' | 'moon' | 'download' | 'rotate-ccw' | 'tag' | 'ban' | 'map-pin' | 'trending-up' | 'file-text' | 'trash-2';
+  | 'image' | 'plus' | 'globe' | 'monitor' | 'moon' | 'download' | 'pencil' | 'rotate-ccw' | 'tag' | 'ban' | 'map-pin' | 'trending-up' | 'file-text' | 'trash-2';
 export type Source = 'linkedin' | 'x' | 'instagram' | 'youtube';
 export type Category = 'opportunity' | 'event' | 'concept' | 'news' | 'noise';
 
@@ -86,7 +86,7 @@ export interface SourceRowProps { source: Source; lastSynced?: string; postsToda
 export interface BrowserRowProps { name: string; meta?: string; isOnline?: boolean; lastSeen?: string; isCurrent?: boolean; icon?: IconName; onRevoke?: () => void; isDefaultConfirming?: boolean; }
 export interface SyncIndicatorProps { state: 'idle' | 'syncing' | 'queued' | 'offline'; count?: number; detail?: string; title?: string; onClick?: () => void; }
 export interface ChipInputProps { label?: string; value?: string[]; defaultValue?: string[]; onChange?: (v: string[]) => void; placeholder?: string; hint?: string; tone?: 'default' | 'block'; }
-export interface BoostRuleProps { condition: string; boost: number; matches?: number; isDisabled?: boolean; onToggle?: (on: boolean) => void; onDelete?: () => void; }
+export interface BoostRuleProps { condition: string; boost: number; matches?: number; isDisabled?: boolean; onToggle?: (on: boolean) => void; onEdit?: () => void; onDelete?: () => void; }
 export interface CheckboxProps { label?: string; /** App addition: names a compact checkbox that shows no visible label. */ ariaLabel?: string; hint?: string; isChecked?: boolean; isDefaultChecked?: boolean; onChange?: (on: boolean) => void; isDisabled?: boolean; id?: string; }
 export interface RadioGroupProps { options: { value: string; label: string; hint?: string; disabled?: boolean }[]; value?: string; defaultValue?: string; onChange?: (v: string) => void; label?: string; name?: string; }
 export interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> { label?: string; hint?: string; }

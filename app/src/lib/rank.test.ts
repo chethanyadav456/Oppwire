@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { BoostRule, Post } from '../data/types';
-import { applyRules, INTEREST_LIMIT, interestsFrom, interestTotal, matchesRule } from './rank.ts';
+import { applyRules, composeCondition, INTEREST_LIMIT, interestsFrom, interestTotal, matchesRule, parseCondition, validateCondition } from './rank.ts';
 
 const now = Date.parse('2026-12-13T12:00:00Z');
 const post: Post = {
@@ -52,6 +52,26 @@ test('interestsFrom merges the four lists, drops blanks and duplicates, keywords
   const over = { ...base, topics: Array.from({ length: INTEREST_LIMIT + 10 }, (_, i) => `t${i}`) };
   assert.equal(interestsFrom(over).length, INTEREST_LIMIT);
   assert.equal(interestTotal(over), INTEREST_LIMIT + 14);
+});
+
+test('parseCondition and composeCondition round-trip rule text', () => {
+  for (const c of ['hackathon', 'location is hyderabad', 'category is opportunity and deadline < 7 days', '"machine learning" and rust', 'author is growth.daily']) {
+    const parsed = parseCondition(c);
+    assert.ok(parsed, c);
+    assert.equal(validateCondition(composeCondition(parsed)), null);
+  }
+  assert.deepEqual(parseCondition('location is hyderabad'), [{ field: 'location', value: 'hyderabad' }]);
+  assert.equal(composeCondition([{ field: 'phrase', value: 'growth and seo' }]), '"growth and seo"');
+  assert.equal(parseCondition('category is wizard'), null);
+  assert.equal(parseCondition('deadline < 7 days')?.[0].field, 'deadline');
+});
+
+test('validateCondition catches broken clauses', () => {
+  assert.equal(validateCondition('rust'), null);
+  assert.match(validateCondition('category is wizard') ?? '', /category/);
+  assert.match(validateCondition('location is') ?? '', /needs a value/);
+  assert.match(validateCondition('deadline < someday') ?? '', /deadline/i);
+  assert.equal(validateCondition(''), 'The condition is empty.');
 });
 
 test('boost rules search the text read from videos', () => {

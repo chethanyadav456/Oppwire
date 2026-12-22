@@ -71,6 +71,41 @@ function clauses(condition: string): string[] {
   return out;
 }
 
+export interface Clause { field: 'phrase' | 'location' | 'category' | 'author' | 'source' | 'deadline'; value: string }
+
+/** Structured clauses for the condition builder, or null when the text has a clause the builder cannot represent. */
+export function parseCondition(condition: string): Clause[] | null {
+  if (!condition.trim()) return [];
+  const out: Clause[] = [];
+  for (const clause of clauses(condition)) {
+    if (!clause) return null;
+    const quoted = /^"([^"]+)"$/.exec(clause);
+    if (quoted) { out.push({ field: 'phrase', value: quoted[1] }); continue; }
+    const field = /^(location|category|author|source) is (.+)$/.exec(clause);
+    if (field) {
+      if (field[1] === 'category' && !CATEGORIES.includes(field[2])) return null;
+      if (field[1] === 'source' && !SOURCES.includes(field[2])) return null;
+      out.push({ field: field[1] as Clause['field'], value: field[2] });
+      continue;
+    }
+    const days = /^deadline\s*<\s*(\d+)\s*days?$/.exec(clause);
+    if (days) { out.push({ field: 'deadline', value: days[1] }); continue; }
+    if (clause.includes('"')) return null; // a quote the grammar cannot round-trip
+    out.push({ field: 'phrase', value: clause });
+  }
+  return out;
+}
+
+/** The builder's clauses as rule text. Multiword phrases are quoted when they would split on the joining "and". */
+export function composeCondition(parts: Clause[]): string {
+  return parts.filter((c) => c.value.trim()).map((c) => {
+    const value = c.value.trim().replace(/"/g, '');
+    if (c.field === 'deadline') return `deadline < ${value} days`;
+    if (c.field === 'phrase') return /\band\b/i.test(value) ? `"${value}"` : value;
+    return `${c.field} is ${value}`;
+  }).join(' and ');
+}
+
 /** Null when every clause of the condition is valid boost-rule syntax, otherwise the first problem. */
 export function validateCondition(condition: string): string | null {
   if (!condition.trim()) return 'The condition is empty.';
