@@ -30,6 +30,8 @@ export const MOCK_POSTS: Post[] = [
     summary: 'A referral link for a platform engineer opening at a Hyderabad fintech. Closes at the end of the month.', text: 'Platform engineer role, referral link in comments.', tags: ['jobs', 'hyderabad'], classifier: clf(['hyderabad', 'engineer'], [], 74) },
   { ...base, id: 'm12', source: 'instagram', author: 'growth.daily', category: 'noise', priority: 1, deadline: null, deadlineVerb: 'Closes', seenAt: at(-4),
     summary: 'Ten tips to grow your audience this week.', text: 'Ten tips to grow your audience this week.', tags: [], classifier: clf([], [], 60) },
+  { ...base, id: 'm13', source: 'x', author: 'Hacktoberfest Hyd', title: 'Community hack night', category: 'event', priority: 2, deadline: at(-48), deadlineVerb: 'Starts', location: 'Hyderabad', seenAt: at(-96),
+    summary: 'A casual evening of open-source hacking. RSVP closed two days ago.', text: 'Hack night this week. Bring a laptop.', tags: ['meetup'], classifier: clf(['meetup'], [], 70) },
 ];
 
 export const LOW_PRIORITY_HIDDEN = 142;

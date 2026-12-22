@@ -1,4 +1,5 @@
 import { CategoryChip } from './CategoryChip';
+import { Checkbox } from './Checkbox';
 import { cx } from './cx';
 import { DeadlineChip } from './DeadlineChip';
 import { PriorityBars } from './PriorityBars';
@@ -20,12 +21,18 @@ function SortableTh({ column, label, sortBy, sortDir, onSort, className }: {
   );
 }
 
-export function FeedTable({ rows, selectedIndex, onSelect, density, sortBy, sortDir, onSort }: FeedTableProps) {
+export function FeedTable({ rows, selectedIndex, onSelect, density, sortBy, sortDir, onSort, checks, onCheck, onCheckAll }: FeedTableProps) {
   const head = { sortBy, sortDir, onSort };
+  const allOn = !!checks?.length && checks.every(Boolean);
   return (
     <table className={cx('ow-table', density === 'comfortable' && 'ow-table--comfy')} aria-label="Posts">
       <thead>
         <tr>
+          {checks ? (
+            <th className="ow-table__check">
+              <Checkbox ariaLabel="Select all posts" isChecked={allOn} onChange={(on) => onCheckAll?.(on)} />
+            </th>
+          ) : null}
           <th className="ow-table__src"><span className="ow-sr">Source</span></th>
           <th>Post</th>
           <SortableTh column="category" label="Category" {...head} />
@@ -40,6 +47,9 @@ export function FeedTable({ rows, selectedIndex, onSelect, density, sortBy, sort
             className={cx(i === selectedIndex && 'is-selected', r.dismissed && 'is-dismissed', r.isNew && 'is-new')}
             onClick={() => onSelect?.(i)}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect?.(i); } }}>
+            {checks ? (
+              <td className="ow-table__check"><Checkbox ariaLabel={`Select post by ${r.author}`} isChecked={checks[i]} onChange={(on) => onCheck?.(i, on)} /></td>
+            ) : null}
             <td className="ow-table__src"><SourceGlyph source={r.source} /></td>
             <td className="ow-table__post">{r.isNew ? <span className="ow-sr">New. </span> : null}<span className="ow-table__author">{r.author}</span><span className="ow-table__summary">{r.summary}</span></td>
             <td><CategoryChip category={r.category} /></td>

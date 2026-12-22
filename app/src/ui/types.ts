@@ -29,6 +29,8 @@ export interface PostCardProps {
   state?: 'default' | 'hover' | 'selected' | 'dismissed';
   /** App addition: marks the row for the keyboard-selection focus in its dismissed state. */
   isSelected?: boolean;
+  /** App addition: batch-selection checkbox state and handler. */
+  isChecked?: boolean; onCheck?: (on: boolean) => void;
   onSelect?: () => void; onOpen?: () => void; onSave?: () => void; onDismiss?: () => void; onDone?: () => void; onUndo?: () => void;
 }
 export interface StatusPillProps { status: 'ok' | 'degraded' | 'broken' | 'offline' | 'syncing' | 'idle'; children?: ReactNode; }
@@ -61,6 +63,8 @@ export interface FeedTableProps {
   rows: FeedRow[]; selectedIndex?: number; onSelect?: (i: number) => void; density?: 'dense' | 'comfortable';
   /** App addition: the sorted column, its direction and the click handler that make headers sortable. */
   sortBy?: string; sortDir?: 'asc' | 'desc'; onSort?: (column: string) => void;
+  /** App addition: batch-selection state per row and the toggle handler; the header cell selects all. */
+  checks?: boolean[]; onCheck?: (i: number, on: boolean) => void; onCheckAll?: (on: boolean) => void;
 }
 export interface TooltipProps { content: ReactNode; kbd?: string; side?: 'top' | 'bottom'; isOpen?: boolean; children: ReactNode; }
 export interface SliderProps { label: string; min?: number; max?: number; step?: number; value?: number; defaultValue?: number; onChange?: (v: number) => void; format?: (v: number) => string; hint?: string; isDisabled?: boolean; }
@@ -68,6 +72,8 @@ export interface CalendarEvent { title: string; category: Category; time?: strin
 export interface CalendarCellProps {
   day: number; events?: CalendarEvent[]; isToday?: boolean; isSelected?: boolean; isOutside?: boolean; maxEvents?: number;
   isFocused?: boolean; isExpanded?: boolean; onSelectEvent?: (index: number) => void; onExpand?: () => void;
+  /** App addition: collapses an expanded cell back to its first events. */
+  onCollapse?: () => void;
 }
 export interface AgendaRowProps { date: string; time?: string; title: string; category: Category; source?: Source; location?: string; daysLeft?: number; hoursLeft?: number; minutesLeft?: number; verb?: 'Closes' | 'Starts'; isSelected?: boolean; onSelect?: () => void; }
 export interface PairingCodeProps { code: string; secondsLeft?: number; totalSeconds?: number; steps?: string[]; onCopy?: () => void; onRegenerate?: () => void; }
@@ -81,7 +87,7 @@ export interface BrowserRowProps { name: string; meta?: string; isOnline?: boole
 export interface SyncIndicatorProps { state: 'idle' | 'syncing' | 'queued' | 'offline'; count?: number; detail?: string; title?: string; onClick?: () => void; }
 export interface ChipInputProps { label?: string; value?: string[]; defaultValue?: string[]; onChange?: (v: string[]) => void; placeholder?: string; hint?: string; tone?: 'default' | 'block'; }
 export interface BoostRuleProps { condition: string; boost: number; matches?: number; isDisabled?: boolean; onToggle?: (on: boolean) => void; onDelete?: () => void; }
-export interface CheckboxProps { label: string; hint?: string; isChecked?: boolean; isDefaultChecked?: boolean; onChange?: (on: boolean) => void; isDisabled?: boolean; id?: string; }
+export interface CheckboxProps { label?: string; /** App addition: names a compact checkbox that shows no visible label. */ ariaLabel?: string; hint?: string; isChecked?: boolean; isDefaultChecked?: boolean; onChange?: (on: boolean) => void; isDisabled?: boolean; id?: string; }
 export interface RadioGroupProps { options: { value: string; label: string; hint?: string; disabled?: boolean }[]; value?: string; defaultValue?: string; onChange?: (v: string) => void; label?: string; name?: string; }
 export interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> { label?: string; hint?: string; }
 export interface MediaItem { kind: 'image' | 'video'; src?: string; alt: string; duration?: string; }
