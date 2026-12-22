@@ -12,6 +12,8 @@ Settings are under **Media reading** in **AI Settings**.
 
 Tesseract reads text in post images on your machine. You can choose an AI provider instead, or use it only when Tesseract finds little. With a cloud provider, images are sent to it.
 
+While the provider is down, unreachable or does not have the model, posts that need it wait. If it rejects a post's image and there is no other text to keep, Oppwire tries once more 5 minutes later, then stops trying that post. Choose a model that can read images, because a rejection from one that cannot counts in the same way.
+
 ## Video
 
 - **YouTube captions** are used when available.

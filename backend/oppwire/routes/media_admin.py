@@ -32,4 +32,5 @@ def put_media_settings(body: MediaSettings, request: Request, db: Session = Depe
     request.app.state.media_worker.paused_until = 0  # a settings change should take effect now
     request.app.state.video_worker.deferred.clear()
     request.app.state.media_worker.deferred.clear()
+    request.app.state.media_worker.retry_at.clear()
     return _view(request, db)

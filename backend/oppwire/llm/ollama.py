@@ -5,7 +5,9 @@ import base64
 import httpx
 
 from ..schemas import ClassificationOut
-from .base import (IMAGE_PROMPT, PostView, ProviderError, ProviderStatus, UserPrefs, ask_with_repair, model_names, response_schema, system_prompt, user_payload)
+from .base import (IMAGE_PROMPT, NotAuthenticated, PostView, ProviderError, ProviderStatus, ProviderUnavailable, RateLimited, UserPrefs,
+                   ask_with_repair, http_error, model_names, response_schema, system_prompt, user_payload)
+from .openai_compat import retry_after
 
 DEFAULT_BASE = "http://127.0.0.1:11434"
 DEFAULT_MODEL = "llama3.2:3b"
@@ -23,13 +25,20 @@ class OllamaProvider:
         r = await client.post(f"{self.base}/api/chat", json={"model": self.model, "messages": messages, "stream": False,
                                                             "options": {"temperature": 0}, **extra})
         if r.status_code == 404:
-            raise ProviderError(f"Model '{self.model}' is not pulled. Run: ollama pull {self.model}")
+            raise ProviderUnavailable(f"Model '{self.model}' is not pulled. Run: ollama pull {self.model}")
+        if r.status_code in (401, 403):  # cloud models, or a proxy in front of Ollama
+            raise NotAuthenticated("Ollama rejected the request as unauthorized.")
+        if r.status_code == 429:
+            raise RateLimited("Ollama rate limit", retry_after(r))
         if r.status_code >= 400:
-            raise ProviderError(f"Ollama returned HTTP {r.status_code}.")
+            raise http_error(r.status_code, f"Ollama returned HTTP {r.status_code}.")
+        message = "Ollama returned an unexpected response shape."
         try:
             return r.json()["message"]["content"] or ""
-        except (ValueError, KeyError, TypeError):
-            raise ProviderError("Ollama returned an unexpected response shape.") from None
+        except ValueError:  # a web page or a redirect: this is not the API
+            raise ProviderUnavailable(message) from None
+        except (KeyError, TypeError):
+            raise ProviderError(message) from None
 
     async def classify_batch(self, posts: list[PostView], prefs: UserPrefs) -> list[ClassificationOut]:
         if not posts:
@@ -39,15 +48,15 @@ class OllamaProvider:
             async with httpx.AsyncClient(timeout=self.timeout) as client:
                 return await ask_with_repair(lambda m: self._chat(client, m, format=response_schema()), base, posts)
         except httpx.HTTPError as e:
-            raise ProviderError(f"Could not reach Ollama ({type(e).__name__}). Is it running?") from None
+            raise ProviderUnavailable(f"Could not reach Ollama ({type(e).__name__}). Is it running?") from None
 
     async def read_image(self, data: bytes, mime: str) -> str:
         messages = [{"role": "user", "content": IMAGE_PROMPT, "images": [base64.b64encode(data).decode()]}]
         try:
             async with httpx.AsyncClient(timeout=self.timeout) as client:
                 return (await self._chat(client, messages, options={"temperature": 0, "num_predict": 1024})).strip()
-        except httpx.HTTPError as e:
-            raise ProviderError(f"Could not reach Ollama ({type(e).__name__}). Is it running?") from None
+        except (httpx.HTTPError, httpx.InvalidURL) as e:
+            raise ProviderUnavailable(f"Could not reach Ollama ({type(e).__name__}). Is it running?") from None
 
     async def health(self) -> ProviderStatus:
         s = ProviderStatus(provider=self.name, ok=False)

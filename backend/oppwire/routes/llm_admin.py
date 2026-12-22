@@ -44,6 +44,7 @@ def put_llm_settings(body: LLMSettings, request: Request, db: Session = Depends(
     save_settings(db, body)
     request.app.state.worker.paused_until = 0  # a settings change should take effect now, not after a backoff
     request.app.state.media_worker.paused_until = 0
+    request.app.state.media_worker.retry_at.clear()
     return _view(request, db)
 
 
@@ -64,6 +65,7 @@ def put_secret(provider: str, body: SecretIn, request: Request):
     worker.paused_until, worker.rl_streak = 0, 0
     media.paused_until = 0
     media.deferred.clear()
+    media.retry_at.clear()
 
 
 @router.delete("/secrets/{provider}", status_code=204)

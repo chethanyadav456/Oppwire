@@ -25,6 +25,19 @@ class ProviderError(Exception):
     """Whole call failed. Message must be safe to store and show: never include keys or post text."""
 
 
+class ProviderUnavailable(ProviderError):
+    """The server or model could not take the request, so nothing is known to be wrong with what was sent."""
+
+
+# 4xx statuses that are about the account or the endpoint rather than the request body.
+_NOT_THE_INPUT = {401, 402, 403, 404, 405, 408, 429}
+
+
+def http_error(status: int, message: str) -> ProviderError:
+    unavailable = status >= 500 or status in _NOT_THE_INPUT
+    return (ProviderUnavailable if unavailable else ProviderError)(message)
+
+
 class NotConfigured(ProviderError):
     pass
 

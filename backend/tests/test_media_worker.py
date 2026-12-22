@@ -2,20 +2,23 @@ import asyncio
 import dataclasses
 from datetime import timedelta
 
+import httpx
 import pytest
+import respx
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from conftest import ADMIN, make_post
 from oppwire.db import utcnow
-from oppwire.llm.base import NotConfigured, ProviderError, RateLimited
-from oppwire.llm.registry import LLMSettings
+from oppwire.llm.base import NotAuthenticated, NotConfigured, ProviderError, ProviderUnavailable, RateLimited
+from oppwire.llm.registry import LLMSettings, build_provider
 from oppwire.llm.base import MAX_POST_CHARS
 from oppwire.llm.worker import _view, save_settings
 from oppwire.main import create_app
+from oppwire.media import worker as media_worker
 from oppwire.media.fetch import MediaError
 from oppwire.media.settings import MediaSettings, save_media_settings
-from oppwire.media.worker import MediaWorker
+from oppwire.media.worker import PAUSE_SECONDS, MediaWorker
 from oppwire.models import Classification, Post
 from oppwire.schemas import ClassificationOut, post_id
 
@@ -37,6 +40,31 @@ class Vision:
 
 class Blind:
     model = "b"
+
+
+class Refusing(Vision):  # the fake fetch returns the url as the image bytes, so `marker` picks the images to refuse
+    def __init__(self, marker=b"refused"):
+        super().__init__()
+        self.marker, self.refusing, self.refused = marker, True, 0
+
+    async def read_image(self, data, mime):
+        if self.refusing and self.marker in data:
+            self.refused += 1
+            raise ProviderError("Provider returned HTTP 400.")
+        return await super().read_image(data, mime)
+
+
+class Scripted(Vision):
+    def __init__(self, *outcomes):
+        super().__init__()
+        self.outcomes = list(outcomes)
+
+    async def read_image(self, data, mime):
+        self.calls += 1
+        outcome = self.outcomes.pop(0)
+        if isinstance(outcome, BaseException):
+            raise outcome
+        return outcome
 
 
 @pytest.fixture
@@ -83,6 +111,22 @@ def ctx(client, dev, app):
 
     c.add, c.post, c.current, c.settings = add, post, current, settings
     return c
+
+
+@pytest.fixture
+def clock(ctx):
+    now = [0.0]
+    ctx.media.clock = lambda: now[0]
+    return now
+
+
+READERS = pytest.mark.parametrize("reader", ["ai", "tesseract_then_ai"])
+NO_TEXT = ("", 0.0)  # Tesseract finds nothing, so the fallback reader needs the provider
+
+
+def state(ctx, pid):
+    post = ctx.post(pid)
+    return post.media_status, post.media_attempts
 
 
 async def test_poster_with_link_in_bio_caption_is_read_and_reclassified(ctx):
@@ -298,18 +342,26 @@ async def test_waiting_backs_off_for_a_minute(ctx, monkeypatch):
     assert slept == [60]
 
 
-async def test_model_that_cannot_read_images_spends_no_attempts(ctx):
+@pytest.mark.parametrize("outcome", [httpx.ConnectError("x"), httpx.ConnectTimeout("x"), httpx.ReadTimeout("x"),
+                                     httpx.Response(500), httpx.Response(404, json={"error": "model not found"})])
+async def test_unavailable_provider_spends_no_attempts(ctx, clock, outcome):
     ctx.settings("ollama", reader="ai")
-    ctx.provider.fail = ProviderError("Ollama returned HTTP 400.")
+    ctx.media.build = build_provider  # the real adapter, so its error mapping reaches the worker
     ids = [await ctx.add() for _ in range(3)]
-    for _ in range(3):
-        await ctx.media.run_once()
-    assert [(ctx.post(i).media_status, ctx.post(i).media_attempts) for i in ids] == [(None, 0)] * 3
-    assert ctx.provider.calls == 3  # one pass, then paused
-    assert ctx.media.status()["last_error"] == "Ollama returned HTTP 400."
+    with respx.mock:
+        route = respx.post("http://127.0.0.1:11434/api/chat")
+        route.mock(side_effect=outcome) if isinstance(outcome, Exception) else route.mock(return_value=outcome)
+        for _ in range(3):
+            await ctx.media.run_once()
+            await ctx.media.run_once()  # still paused: nothing is asked
+            clock[0] += PAUSE_SECONDS
+        assert route.call_count == 3 and len(ctx.fetched) == 3  # one post per window, not the whole queue
+        assert [state(ctx, i) for i in ids] == [(None, 0)] * 3
+        route.mock(side_effect=None, return_value=httpx.Response(200, json={"message": {"content": "read"}}))
+        assert await ctx.media.run_once() == 3
 
 
-async def test_one_refused_image_fails_alone_while_the_provider_works(ctx):
+async def test_one_refused_image_fails_alone_while_the_provider_works(ctx, clock):
     class Picky(Vision):
         async def read_image(self, data, mime):
             if b"refused" in data:
@@ -323,6 +375,7 @@ async def test_one_refused_image_fails_alone_while_the_provider_works(ctx):
     await ctx.media.run_once()
     assert ctx.post(older).media_status == "done" and ctx.post(bad).media_attempts == 1
     await ctx.add()
+    clock[0] += PAUSE_SECONDS
     await ctx.media.run_once()
     assert ctx.post(bad).media_status == "failed"
 
@@ -415,7 +468,7 @@ async def test_fallback_refusal_on_a_textless_image_is_retried_later(ctx):
     pid = await ctx.add(ocr=("", 0.0))
     await ctx.media.run_once()
     await ctx.media.run_once()
-    assert (ctx.post(pid).media_status, ctx.post(pid).media_attempts) == (None, 0)
+    assert (ctx.post(pid).media_status, ctx.post(pid).media_attempts) == (None, 1)
     assert len(ctx.fetched) == 1
 
 
@@ -464,3 +517,209 @@ async def test_deferred_posts_are_dropped_outside_the_fallback_reader(ctx):
     ctx.media.deferred.add("gone")
     await ctx.media.run_once()
     assert ctx.media.deferred == set()
+
+
+@READERS
+async def test_lone_refused_image_backs_off_then_fails_at_the_cap(ctx, clock, reader):
+    ctx.settings("anthropic", reader=reader)
+    ctx.provider = Refusing()
+    pid = await ctx.add(ocr=NO_TEXT, url_part="refused")
+    assert await ctx.media.run_once() == 0
+    assert state(ctx, pid) == (None, 1) and ctx.post(pid).media_error == "Provider returned HTTP 400."
+    clock[0] = PAUSE_SECONDS - 1
+    assert await ctx.media.run_once() == 0
+    assert (len(ctx.fetched), ctx.provider.refused) == (1, 1)
+    clock[0] = PAUSE_SECONDS
+    assert await ctx.media.run_once() == 1
+    assert state(ctx, pid) == ("failed", 2)
+    clock[0] = 100 * PAUSE_SECONDS
+    assert await ctx.media.run_once() == 0
+    assert ctx.provider.refused == 2 and ctx.media.retry_at == {}
+
+
+async def test_each_refused_post_has_its_own_deadline_and_holds_nothing_back(ctx, clock):
+    ctx.settings("anthropic", reader="ai")
+    ctx.provider = Refusing()
+    first = await ctx.add(url_part="refused")
+    await ctx.media.run_once()
+    clock[0] = 100
+    second, healthy = await ctx.add(url_part="refused"), await ctx.add()
+    assert await ctx.media.run_once() == 1
+    assert state(ctx, healthy) == ("done", 0)
+    clock[0] = PAUSE_SECONDS
+    await ctx.media.run_once()
+    assert (state(ctx, first), state(ctx, second)) == (("failed", 2), (None, 1))
+    clock[0] = 100 + PAUSE_SECONDS
+    await ctx.media.run_once()
+    assert state(ctx, second) == ("failed", 2)
+
+
+async def test_backoff_doubles_with_each_attempt(ctx, clock, monkeypatch):
+    monkeypatch.setattr(media_worker, "MAX_ATTEMPTS", 4)  # the real cap leaves room for one wait only
+    ctx.settings("anthropic", reader="ai")
+    ctx.provider = Refusing()
+    pid = await ctx.add(url_part="refused")
+    await ctx.media.run_once()
+    for attempts, delay in enumerate((PAUSE_SECONDS, 2 * PAUSE_SECONDS, 4 * PAUSE_SECONDS), start=1):
+        charged_at = clock[0]
+        clock[0] = charged_at + delay - 1
+        await ctx.media.run_once()
+        assert ctx.provider.refused == attempts
+        clock[0] = charged_at + delay
+        await ctx.media.run_once()
+        assert ctx.provider.refused == attempts + 1
+    assert state(ctx, pid) == ("failed", 4)
+
+
+async def test_cooling_posts_do_not_take_batch_slots_from_older_ones(ctx, clock, monkeypatch):
+    monkeypatch.setattr(media_worker, "BATCH", 2)
+    ctx.settings("anthropic", reader="ai")
+    ctx.provider = Refusing()
+    older = await ctx.add()
+    for _ in range(2):
+        await ctx.add(url_part="refused")
+    await ctx.media.run_once()
+    assert await ctx.media.run_once() == 1
+    assert state(ctx, older) == ("done", 0)
+
+
+async def test_refused_image_that_is_read_later_is_saved(ctx, clock):
+    ctx.settings("anthropic", reader="ai")
+    ctx.provider = Refusing()
+    pid = await ctx.add(url_part="refused")
+    await ctx.media.run_once()
+    ctx.provider.refusing = False
+    clock[0] = PAUSE_SECONDS
+    assert await ctx.media.run_once() == 1
+    assert state(ctx, pid) == ("done", 1) and ctx.post(pid).media_text == ctx.provider.reply
+    assert ctx.post(pid).media_error is None and ctx.media.retry_at == {}
+
+
+@READERS
+async def test_several_refused_images_cost_one_attempt_per_pass(ctx, reader):
+    ctx.settings("anthropic", reader=reader)
+    ctx.provider = Refusing()
+    pid = await ctx.add(ocr=NO_TEXT, images=3, url_part="refused")
+    await ctx.media.run_once()
+    assert ctx.provider.refused == 3 and state(ctx, pid) == (None, 1)
+
+
+@pytest.mark.parametrize("marker", [b"-0.jpg", b"-1.jpg"])
+async def test_text_from_one_image_survives_a_refusal_of_another(ctx, marker):
+    ctx.settings("anthropic", reader="ai")
+    ctx.provider = Refusing(marker)
+    pid = await ctx.add(images=2)
+    await ctx.media.run_once()
+    assert state(ctx, pid) == ("done", 0) and ctx.post(pid).media_text == ctx.provider.reply
+    assert ctx.media.retry_at == {}
+
+
+@READERS
+@pytest.mark.parametrize("error,wait", [(ProviderUnavailable("down"), PAUSE_SECONDS), (NotConfigured("no model"), PAUSE_SECONDS),
+                                        (NotAuthenticated("bad key"), PAUSE_SECONDS), (RateLimited("slow", 900), 900),
+                                        (RateLimited("slow", 1), PAUSE_SECONDS)])
+async def test_provider_faults_pause_without_charging(ctx, clock, reader, error, wait):
+    ctx.settings("anthropic", reader=reader)
+    ctx.provider.fail = error
+    ids = [await ctx.add(ocr=NO_TEXT) for _ in range(3)]
+    for window in range(1, 4):
+        assert await ctx.media.run_once() == 0
+        clock[0] = window * wait - 1
+        assert await ctx.media.run_once() == 0
+        assert ctx.provider.calls == window and ctx.media.status()["last_error"] == str(error)
+        clock[0] = window * wait
+    assert [state(ctx, i) for i in ids] == [(None, 0)] * 3 and ctx.media.retry_at == {}
+    ctx.provider.fail = None
+    assert await ctx.media.run_once() == 3
+    assert ctx.media.deferred == set()
+
+
+async def test_outage_after_a_refusal_keeps_the_attempt_count(ctx, clock):
+    ctx.settings("anthropic", reader="ai")
+    ctx.provider = Scripted(ProviderError("refused"), ProviderUnavailable("down"), ProviderUnavailable("down"),
+                            ProviderError("refused"))
+    pid = await ctx.add()
+    for window in range(3):
+        clock[0] = window * PAUSE_SECONDS
+        await ctx.media.run_once()
+        assert state(ctx, pid) == (None, 1)
+    clock[0] = 3 * PAUSE_SECONDS
+    await ctx.media.run_once()
+    assert state(ctx, pid) == ("failed", 2)
+
+
+@READERS
+@pytest.mark.parametrize("outcomes,expected", [
+    (("first", ProviderUnavailable("down")), ("done", "first")),
+    ((ProviderError("refused"), ProviderUnavailable("down")), (None, None)),
+    ((ProviderError("refused"), "second"), ("done", "second")),
+])
+async def test_outage_part_way_through_a_post_never_charges_it(ctx, reader, outcomes, expected):
+    ctx.settings("anthropic", reader=reader)
+    ctx.provider = Scripted(*outcomes)
+    pid = await ctx.add(ocr=NO_TEXT, images=2)
+    await ctx.media.run_once()
+    assert (ctx.post(pid).media_status, ctx.post(pid).media_text) == expected
+    assert ctx.post(pid).media_attempts == 0 and ctx.media.retry_at == {}
+
+
+@READERS
+async def test_hourly_limit_after_a_refusal_is_not_charged(ctx, reader):
+    ctx.settings("anthropic", reader=reader, max_ai_images_per_hour=1)
+    ctx.provider = Refusing(b"-0.jpg")
+    pid = await ctx.add(ocr=NO_TEXT, images=2)
+    await ctx.media.run_once()
+    assert state(ctx, pid) == (None, 0) and ctx.media.retry_at == {}
+
+
+@pytest.mark.parametrize("error", [ProviderUnavailable("down"), ProviderError("refused")])
+async def test_fallback_keeps_tesseract_text_when_the_provider_cannot_help(ctx, error):
+    ctx.settings("anthropic", reader="tesseract_then_ai")
+    ctx.provider.fail = error
+    pid = await ctx.add(ocr=("dim", 70.0))
+    await ctx.media.run_once()
+    assert state(ctx, pid) == ("done", 0) and ctx.post(pid).media_text == "dim"
+
+
+@pytest.mark.parametrize("path,body", [("/admin/settings/llm", {"provider": "anthropic"}),
+                                       ("/admin/settings/media", {"reader": "ai"}),
+                                       ("/admin/secrets/anthropic", {"api_key": "synthetic-test-key"})])
+async def test_changing_settings_or_the_key_retries_a_cooling_post_now(ctx, clock, client, admin, path, body):
+    ctx.app.state.media_worker = ctx.media
+    ctx.settings("anthropic", reader="ai")
+    ctx.provider = Refusing()
+    given_up = await ctx.add(url_part="refused")
+    await ctx.media.run_once()
+    clock[0] = PAUSE_SECONDS
+    await ctx.media.run_once()
+    cooling = await ctx.add(url_part="refused")
+    await ctx.media.run_once()
+    assert client.put(path, json=body, headers=admin).status_code in (200, 204)
+    assert state(ctx, cooling) == (None, 1)
+    await ctx.media.run_once()
+    assert (state(ctx, cooling), state(ctx, given_up)) == (("failed", 2), ("failed", 2))
+    assert ctx.provider.refused == 4
+
+
+async def test_post_deleted_while_being_read_gets_no_cooldown(ctx):
+    class Deleting(Vision):
+        async def read_image(self, data, mime):
+            with ctx.app.state.session_factory() as s:
+                s.delete(s.get(Post, pid))
+                s.commit()
+            raise ProviderError("refused")
+
+    ctx.settings("anthropic", reader="ai")
+    ctx.provider = Deleting()
+    pid = await ctx.add()
+    assert await ctx.media.run_once() == 0
+    assert ctx.post(pid) is None and ctx.media.retry_at == {}
+
+
+async def test_cancellation_is_not_counted_against_the_post(ctx):
+    ctx.settings("anthropic", reader="ai")
+    ctx.provider.fail = asyncio.CancelledError()
+    pid = await ctx.add()
+    with pytest.raises(asyncio.CancelledError):
+        await ctx.media.run_once()
+    assert state(ctx, pid) == (None, 0)

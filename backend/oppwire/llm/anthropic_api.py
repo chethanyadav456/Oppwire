@@ -5,8 +5,8 @@ import base64
 import anthropic
 
 from ..schemas import ClassificationOut
-from .base import (IMAGE_PROMPT, NotAuthenticated, NotConfigured, PostView, ProviderError, ProviderStatus, RateLimited, SchemaError, UserPrefs,
-                   response_schema, system_prompt, user_payload, validate_results)
+from .base import (IMAGE_PROMPT, NotAuthenticated, NotConfigured, PostView, ProviderError, ProviderStatus, ProviderUnavailable, RateLimited,
+                   SchemaError, UserPrefs, http_error, response_schema, system_prompt, user_payload, validate_results)
 
 DEFAULT_MODEL = "claude-haiku-5-5"
 TOOL = "submit_classifications"
@@ -31,10 +31,10 @@ class AnthropicAPIProvider:
             ra = e.response.headers.get("retry-after")
             return RateLimited("Anthropic rate limit", float(ra) if ra and ra.replace(".", "", 1).isdigit() else None)
         if isinstance(e, anthropic.NotFoundError):
-            return ProviderError("Anthropic model or endpoint not found.")
+            return ProviderUnavailable("Anthropic model or endpoint not found.")
         if isinstance(e, anthropic.APIStatusError):
-            return ProviderError(f"Anthropic API error (HTTP {e.status_code}).")
-        return ProviderError(f"Could not reach the Anthropic API ({type(e).__name__}).")
+            return http_error(e.status_code, f"Anthropic API error (HTTP {e.status_code}).")
+        return ProviderUnavailable(f"Could not reach the Anthropic API ({type(e).__name__}).")
 
     async def classify_batch(self, posts: list[PostView], prefs: UserPrefs) -> list[ClassificationOut]:
         if not posts:

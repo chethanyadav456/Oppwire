@@ -6,11 +6,11 @@ import base64
 import httpx
 
 from ..schemas import ClassificationOut
-from .base import (IMAGE_PROMPT, NotAuthenticated, NotConfigured, PostView, ProviderError, ProviderStatus, RateLimited, UserPrefs, ask_with_repair,
-                   model_names, response_schema, system_prompt, user_payload)
+from .base import (IMAGE_PROMPT, NotAuthenticated, NotConfigured, PostView, ProviderError, ProviderStatus, ProviderUnavailable, RateLimited,
+                   UserPrefs, ask_with_repair, http_error, model_names, response_schema, system_prompt, user_payload)
 
 
-def _retry_after(r: httpx.Response) -> float | None:
+def retry_after(r: httpx.Response) -> float | None:
     v = r.headers.get("retry-after", "")
     return float(v) if v.replace(".", "", 1).isdigit() else None
 
@@ -35,11 +35,11 @@ class OpenAICompatibleProvider:
         if r.status_code in (401, 403) or bad_key:
             raise NotAuthenticated("The endpoint rejected the API key.")
         if r.status_code == 429:
-            raise RateLimited("Provider rate limit", _retry_after(r))
+            raise RateLimited("Provider rate limit", retry_after(r))
         if allow_schema_fallback and r.status_code in (400, 404, 422):
             return
         if r.status_code >= 400:
-            raise ProviderError(f"Provider returned HTTP {r.status_code}.")
+            raise http_error(r.status_code, f"Provider returned HTTP {r.status_code}.")
 
     async def _chat(self, client: httpx.AsyncClient, messages: list[dict]) -> str:
         def body(fmt: dict) -> dict:
@@ -62,10 +62,18 @@ class OpenAICompatibleProvider:
 
     @staticmethod
     def _content(r: httpx.Response) -> str:
+        message = "Provider returned an unexpected response shape."
         try:
-            return r.json()["choices"][0]["message"]["content"] or ""
-        except (ValueError, KeyError, IndexError, TypeError):
-            raise ProviderError("Provider returned an unexpected response shape.") from None
+            payload = r.json()
+        except ValueError:  # a web page or a redirect: this is not the API
+            raise ProviderUnavailable(message) from None
+        try:
+            return payload["choices"][0]["message"]["content"] or ""
+        except (KeyError, IndexError, TypeError):
+            # OpenRouter reports a failure after accepting a request as a 200 that holds only an error code.
+            error = payload.get("error") if isinstance(payload, dict) else None
+            code = error.get("code") if isinstance(error, dict) else None
+            raise (http_error(code, message) if isinstance(code, int) else ProviderError(message)) from None
 
     async def classify_batch(self, posts: list[PostView], prefs: UserPrefs) -> list[ClassificationOut]:
         if not posts:
@@ -75,7 +83,7 @@ class OpenAICompatibleProvider:
             async with httpx.AsyncClient(timeout=self.timeout) as client:
                 return await ask_with_repair(lambda m: self._chat(client, m), base, posts)
         except httpx.HTTPError as e:
-            raise ProviderError(f"Could not reach the provider ({type(e).__name__}).") from None
+            raise ProviderUnavailable(f"Could not reach the provider ({type(e).__name__}).") from None
 
     async def read_image(self, data: bytes, mime: str) -> str:
         url = f"data:{mime};base64,{base64.b64encode(data).decode()}"
@@ -84,8 +92,8 @@ class OpenAICompatibleProvider:
             async with httpx.AsyncClient(timeout=self.timeout) as client:
                 r = await client.post(f"{self.base}/chat/completions", headers=self._headers,
                                       json={"model": self.model, "messages": [{"role": "user", "content": content}], "temperature": 0})
-        except httpx.HTTPError as e:
-            raise ProviderError(f"Could not reach the provider ({type(e).__name__}).") from None
+        except (httpx.HTTPError, httpx.InvalidURL) as e:
+            raise ProviderUnavailable(f"Could not reach the provider ({type(e).__name__}).") from None
         self._check(r)
         return self._content(r).strip()
 

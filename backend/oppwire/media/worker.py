@@ -1,7 +1,8 @@
 """Reads the text in post images, then has the post classified again with it.
 
 A post "waits" (no attempt used) when the reader it needs is unavailable, and "fails" after MAX_ATTEMPTS when its images
-cannot be read. Nothing is downloaded while the reader is known to be unavailable.
+cannot be read. A post whose image the provider refuses is left alone for longer after each attempt. Nothing is downloaded
+while the reader is known to be unavailable.
 """
 from __future__ import annotations
 
@@ -15,7 +16,7 @@ from datetime import timedelta
 from sqlalchemy import and_, select
 
 from ..db import utcnow
-from ..llm.base import NotAuthenticated, NotConfigured, ProviderError, RateLimited
+from ..llm.base import NotAuthenticated, NotConfigured, ProviderError, ProviderUnavailable, RateLimited
 from ..llm.registry import LLMSettings, build_provider
 from ..llm.secrets_store import SecretStore
 from ..llm.worker import load_settings, reclassify
@@ -62,6 +63,7 @@ class MediaWorker:
         self.last_error: str | None = None
         self.waiting = False
         self.deferred: set[str] = set()  # need the provider; left alone while it cannot be asked
+        self.retry_at: dict[str, float] = {}  # post id -> when to try its refused image again
 
     def status(self) -> dict:
         return {"last_error": self.last_error}
@@ -82,10 +84,11 @@ class MediaWorker:
         if not fallback:  # only that reader defers posts
             self.deferred.clear()
         closed = self._limit(media) if fallback else None
-        posts = await self._db(self._candidates, self.deferred if closed else set())
+        self.retry_at = {k: v for k, v in self.retry_at.items() if v > self.clock()}
+        posts = await self._db(self._candidates, set(self.retry_at) | (self.deferred if closed else set()))
         provider, unavailable = await self._provider(media, llm) if posts else (None, None)
         exe = self.find() if posts else None
-        finished, error, waiting, answered, refused = 0, closed if self.deferred else None, False, False, []
+        finished, error, waiting = 0, closed if self.deferred else None, False
         for post in posts:
             if not _images(post) or is_spam(post, media, llm):
                 await self._db(self._save, post.id, "skipped")
@@ -95,13 +98,11 @@ class MediaWorker:
             if blocked := self._blocked(media, provider, unavailable, exe):
                 error, waiting = blocked, True
                 break
-            texts, failure, by_provider, defer = [], None, False, False
+            texts, failure, refused, defer = [], None, False, False
             for url in _images(post):
                 try:
                     data, mime = await self.fetch(url)
-                    text, used_ai = await self._read(data, mime, media, provider, unavailable, exe)
-                    texts.append(text)
-                    answered = answered or used_ai
+                    texts.append(await self._read(data, mime, media, provider, unavailable, exe))
                 except _Wait as e:
                     error = str(e)
                     if fallback:  # only this post needs the provider: carry on with the others
@@ -112,7 +113,7 @@ class MediaWorker:
                 except MediaError as e:
                     failure = str(e)
                 except ProviderError as e:
-                    failure, by_provider = str(e), True
+                    failure, refused = str(e), True
                 except Exception as e:  # one odd post must not stall the queue
                     failure = f"unexpected error ({type(e).__name__})"
             if defer and not any(texts):
@@ -123,26 +124,14 @@ class MediaWorker:
                 self.deferred.discard(post.id)
             elif not waiting:
                 error = failure
-                if by_provider:
-                    refused.append((post.id, failure))
-                else:
-                    finished += await self._db(self._fail, post.id, failure)
-                    self.deferred.discard(post.id)
+                attempts = await self._db(self._fail, post.id, failure)
+                self.deferred.discard(post.id)
+                if attempts >= MAX_ATTEMPTS:
+                    finished += 1
+                elif refused and attempts:  # 0: the post was deleted while its image was being read
+                    self.retry_at[post.id] = self.clock() + PAUSE_SECONDS * 2 ** (attempts - 1)
             if waiting:
                 break
-        # A refusal counts against the post only if the provider read something else. Otherwise it is the model or the
-        # server that is wrong, and charging for it would fail every image post.
-        # shortcut: a lone bad image retries every 5 minutes until another one is read.
-        if refused and answered:
-            for post_id, message in refused:
-                finished += await self._db(self._fail, post_id, message)
-                self.deferred.discard(post_id)
-        elif refused:
-            self._pause(refused[-1][1])
-            if fallback:
-                self.deferred.update(post_id for post_id, _ in refused)
-            else:
-                waiting = True
         self.last_error, self.waiting = error, waiting
         return finished
 
@@ -179,24 +168,23 @@ class MediaWorker:
         return None if exe else "Tesseract is not installed."
 
     async def _read(self, data: bytes, mime: str, media: MediaSettings, provider, unavailable: str | None,
-                    exe: str | None) -> tuple[str, bool]:
-        """Returns (text, whether the provider produced it)."""
+                    exe: str | None) -> str:
         if media.reader == "ai" and provider:
-            return await self._ask(provider, data, mime, media), True
+            return await self._ask(provider, data, mime, media)
         text, conf = await self.ocr(data, exe)
         if conf < MIN_CONF:  # mostly guesses, such as a script Tesseract has no data for
             text = ""
         if media.reader == "tesseract_then_ai" and not readable(text, conf):
             if provider:
                 try:
-                    return await self._ask(provider, data, mime, media) or text, True
+                    return await self._ask(provider, data, mime, media) or text
                 except (_Wait, ProviderError):
                     if not text:  # nothing to keep, so try again later
                         raise
             elif unavailable and not text:
                 self._pause(unavailable)
                 raise _Wait(unavailable)
-        return text, False
+        return text
 
     async def _ask(self, provider, data: bytes, mime: str, media: MediaSettings) -> str:
         if reason := self._limit(media):
@@ -204,7 +192,7 @@ class MediaWorker:
         self.calls.append(self.clock())
         try:
             return await provider.read_image(data, mime)
-        except (RateLimited, NotAuthenticated, NotConfigured) as e:
+        except (RateLimited, NotAuthenticated, NotConfigured, ProviderUnavailable) as e:
             self._pause(str(e), max(getattr(e, "retry_after", None) or 0, PAUSE_SECONDS))
             raise _Wait(str(e)) from None
 
@@ -236,7 +224,7 @@ class MediaWorker:
 
     @staticmethod
     def _fail(db, post_id: str, message: str | None) -> int:
-        """Returns 1 when the post has used its last attempt."""
+        """Returns how many attempts the post has used, 0 if it no longer exists."""
         post = db.get(Post, post_id)
         if post is None:
             return 0
@@ -246,7 +234,7 @@ class MediaWorker:
             post.media_status = "failed"
         db.commit()
         log.warning("media read failed", extra={"event": "media_failed", "attempts": post.media_attempts, "error": post.media_error[:120]})
-        return int(post.media_status == "failed")
+        return post.media_attempts
 
     async def run_forever(self) -> None:
         while True:
