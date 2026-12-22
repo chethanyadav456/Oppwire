@@ -1,7 +1,7 @@
 import {
   ArrowRight, AtSign, Ban, Bookmark, BookmarkCheck, Briefcase, Calendar, Camera, Check, ChevronDown, ChevronLeft,
   ChevronRight, CircleCheck, CircleX, Clock, Command, CornerDownLeft, Copy, Cpu, ExternalLink, EyeOff, FileText,
-  Filter, Globe, Image, Inbox, Info, KeyRound, Link, List, MapPin, Monitor, Play, Plug, Plus, Radio, RefreshCw,
+  Filter, Globe, Image, Inbox, Info, KeyRound, Link, List, MapPin, Monitor, Moon, Play, Plug, Plus, Radio, RefreshCw,
   RotateCcw, Search, Settings, SlidersHorizontal, Sun, Table2, Tag, Trash2, TrendingUp, TriangleAlert, WifiOff, X,
   type LucideIcon,
 } from 'lucide-react';
@@ -16,7 +16,7 @@ const ICONS: Record<IconName, LucideIcon> = {
   'table-2': Table2, plug: Plug, copy: Copy, command: Command, 'arrow-right': ArrowRight, 'chevron-left': ChevronLeft,
   'chevron-right': ChevronRight, filter: Filter, 'corner-down-left': CornerDownLeft, settings: Settings,
   'bookmark-check': BookmarkCheck, 'sliders-horizontal': SlidersHorizontal, image: Image, plus: Plus, globe: Globe,
-  monitor: Monitor, 'rotate-ccw': RotateCcw, tag: Tag, ban: Ban, 'map-pin': MapPin, 'trending-up': TrendingUp,
+  monitor: Monitor, moon: Moon, 'rotate-ccw': RotateCcw, tag: Tag, ban: Ban, 'map-pin': MapPin, 'trending-up': TrendingUp,
   'file-text': FileText, 'trash-2': Trash2,
 };
 

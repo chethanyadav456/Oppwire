@@ -9,8 +9,9 @@ export interface Keymap {
   done: () => void;
   openOriginal: () => void;
   palette: () => void;
-  goto: (to: 'today' | 'feed' | 'calendar') => void;
+  goto: (to: 'today' | 'feed' | 'calendar' | 'saved') => void;
   toggleSidebar: () => void;
+  help: () => void;
 }
 
 const typing = (t: EventTarget | null) => {
@@ -35,7 +36,7 @@ export function useKeymap(map: Keymap, enabled = true) {
 
       if (pendingG.current && Date.now() - pendingG.current < 1000) {
         pendingG.current = 0;
-        const to = ({ t: 'today', f: 'feed', c: 'calendar' } as const)[e.key as 't' | 'f' | 'c'];
+        const to = ({ t: 'today', f: 'feed', c: 'calendar', s: 'saved' } as const)[e.key as 't' | 'f' | 'c' | 's'];
         if (to) { e.preventDefault(); m.goto(to); return; }
       }
       switch (e.key) {
@@ -51,6 +52,7 @@ export function useKeymap(map: Keymap, enabled = true) {
         case 'e': m.done(); break;
         case 'o': m.openOriginal(); break;
         case 'g': pendingG.current = Date.now(); return;
+        case '?': m.help(); break;
         default: return;
       }
       e.preventDefault();

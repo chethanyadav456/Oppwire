@@ -51,6 +51,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .hidden-row:hover { background: var(--surface-hover); }
 .hidden-row__n { color: var(--text); }
 .filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-8); }
+.shortcuts { display: flex; flex-direction: column; gap: var(--space-16); }
+.shortcuts__section { display: flex; flex-direction: column; gap: var(--space-6); }
+.shortcuts__row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); }
+.shortcuts__label { color: var(--text-muted); }
+.shortcuts__keys { display: inline-flex; gap: var(--space-4); }
 .filters .ow-field { width: calc(var(--space-64) * 4); }
 .panel { background: var(--surface-raised); border: 1px solid var(--border); border-radius: var(--radius-md); }
 .panel--pad { padding: var(--space-16); }

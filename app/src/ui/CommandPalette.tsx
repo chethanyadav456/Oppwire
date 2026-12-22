@@ -14,7 +14,7 @@ export function CommandPalette({ groups: all, activeIndex, defaultQuery, placeho
   const modal = !!onClose;
   const needle = q.trim().toLowerCase();
   const groups = all
-    .map((g) => ({ label: g.label, items: g.items.filter((it) => !needle || it.label.toLowerCase().includes(needle)) }))
+    .map((g) => ({ label: g.label, items: g.items.filter((it) => !needle || [it.label, it.hint, it.kbd].some((f) => f?.toLowerCase().includes(needle))) }))
     .filter((g) => g.items.length);
   const flat = groups.flatMap((g) => g.items);
   const clamped = flat.length ? Math.min(active, flat.length - 1) : -1;

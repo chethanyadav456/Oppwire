@@ -82,9 +82,9 @@ export const DetailPanel = forwardRef<HTMLElement, DetailPanelProps>(function De
       <div className="ow-detail__actions">
         <Button variant="primary" size="sm" icon="external-link" kbd="o" onClick={onOpen}>Open original</Button>
         <CopyLinkButton url={post.url} onToast={onToast} />
-        <Button variant="secondary" size="sm" icon={post.isSaved ? 'bookmark-check' : 'bookmark'} aria-pressed={post.isSaved ? 'true' : 'false'} onClick={onSave}>{post.isSaved ? 'Saved' : 'Save'}</Button>
-        <Button variant="secondary" size="sm" icon="check" onClick={onDone}>Done</Button>
-        <Button variant="ghost" size="sm" icon="x" onClick={onDismiss}>Dismiss</Button>
+        <Button variant="secondary" size="sm" icon={post.isSaved ? 'bookmark-check' : 'bookmark'} kbd="s" aria-pressed={post.isSaved ? 'true' : 'false'} onClick={onSave}>{post.isSaved ? 'Saved' : 'Save'}</Button>
+        <Button variant="secondary" size="sm" icon="check" kbd="e" onClick={onDone}>Done</Button>
+        <Button variant="ghost" size="sm" icon="x" kbd="d" onClick={onDismiss}>Dismiss</Button>
       </div>
       <div className="ow-detail__tabs">
         <Tabs idPrefix={idPrefix} label="Post detail" value={tab} onChange={setTab} items={[
