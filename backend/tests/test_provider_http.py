@@ -3,10 +3,18 @@ import json
 import httpx
 import pytest
 import respx
-
 from conftest import views
+
 from oppwire.llm.anthropic_api import AnthropicAPIProvider
-from oppwire.llm.base import NotAuthenticated, NotConfigured, ProviderError, RateLimited, SchemaError, UserPrefs, response_schema
+from oppwire.llm.base import (
+    NotAuthenticated,
+    NotConfigured,
+    ProviderError,
+    RateLimited,
+    SchemaError,
+    UserPrefs,
+    response_schema,
+)
 from oppwire.llm.ollama import OllamaProvider
 from oppwire.llm.openai_compat import OpenAICompatibleProvider
 from oppwire.llm.registry import LLMSettings, build_provider
@@ -22,8 +30,8 @@ def good(ids, **over):
 
 # ---------------- Anthropic ----------------
 # The SDK runs on its own httpx2 module, which respx cannot patch, so it gets an injected MockTransport instead.
-import httpx2  # noqa: E402
-import anthropic  # noqa: E402
+import anthropic
+import httpx2
 
 
 class SdkStub:

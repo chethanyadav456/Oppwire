@@ -1,9 +1,9 @@
 from datetime import timedelta
 
+from conftest import INSTANCE, pair_body, pair_extension
 from sqlalchemy import update
 
 from oppwire.db import utcnow
-from conftest import INSTANCE, pair_body, pair_extension
 from oppwire.models import PairedExtension, PairingCode
 
 

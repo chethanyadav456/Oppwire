@@ -5,8 +5,23 @@ import base64
 import httpx
 
 from ..schemas import ClassificationOut
-from .base import (IMAGE_PROMPT, NotAuthenticated, NotConfigured, PostView, ProviderError, ProviderStatus, ProviderUnavailable, RateLimited, UserPrefs,
-                   ask_with_repair, http_error, model_names, response_schema, system_prompt, user_payload)
+from .base import (
+    IMAGE_PROMPT,
+    NotAuthenticated,
+    NotConfigured,
+    PostView,
+    ProviderError,
+    ProviderStatus,
+    ProviderUnavailable,
+    RateLimited,
+    UserPrefs,
+    ask_with_repair,
+    http_error,
+    model_names,
+    response_schema,
+    system_prompt,
+    user_payload,
+)
 from .openai_compat import retry_after
 
 DEFAULT_BASE = "http://127.0.0.1:11434"

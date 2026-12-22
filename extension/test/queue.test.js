@@ -170,7 +170,7 @@ describe('flush', () => {
     await paired();
     await enqueue([mkPost(1), mkPost(2)]);
     let calls = 0;
-    const fetchImpl = async (url, opts) => {
+    const fetchImpl = async (url) => {
       if (url.endsWith('/ping')) return jsonRes(200);
       calls++;
       if (calls === 1) return jsonRes(422); // batch fails with 422

@@ -1,6 +1,6 @@
 import pytest
-
 from conftest import make_post
+
 from oppwire.llm.base import UserPrefs
 from oppwire.llm.worker import builtin_pass
 from oppwire.models import Feedback

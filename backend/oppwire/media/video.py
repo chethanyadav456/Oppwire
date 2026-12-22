@@ -25,8 +25,8 @@ _POSTS = {
     "youtube.com": r"/watch$|/shorts/[\w-]+", "youtu.be": r"/[\w-]+", "instagram.com": r"/(p|reel)/[\w-]+",
     "linkedin.com": r"/feed/update/urn:li:activity:\d+", "x.com": r"/\w+/status/\d+", "twitter.com": r"/\w+/status/\d+",
 }
-_LOGIN = re.compile(r"log[ -]?in|logged[ -]in|sign in|cookies|registered users|authenticat", re.I)
-_TRANSIENT = re.compile(r"HTTP Error (429|5\d\d)|timed out|connection|resolve|nodename nor servname|unreachable|urlopen", re.I)
+_LOGIN = re.compile(r"log[ -]?in|logged[ -]in|sign in|cookies|registered users|authenticat", re.IGNORECASE)
+_TRANSIENT = re.compile(r"HTTP Error (429|5\d\d)|timed out|connection|resolve|nodename nor servname|unreachable|urlopen", re.IGNORECASE)
 _model = None
 
 
@@ -96,7 +96,7 @@ def load_model():
         try:
             from faster_whisper import WhisperModel  # slow to import
             _model = WhisperModel(MODEL, device="cpu", compute_type="int8", revision=MODEL_REVISION)  # downloads the model the first time
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - any load failure means the speech model is unavailable
             raise Unavailable(f"The speech model could not be loaded ({type(e).__name__}).") from None
     return _model
 
@@ -150,9 +150,8 @@ def read_video(url: str, captions: bool, speech: bool, browser: str | None, stop
                     raise MediaError("The post has no video.")
                 if info.get("is_live"):
                     raise Skip("Live videos are not read.")
-                if captions and (track := pick_track(info)) and track.startswith("https://www.youtube.com/"):
-                    if text := parse_json3(ydl.urlopen(track).read()):
-                        return text, "captions"
+                if captions and (track := pick_track(info)) and track.startswith("https://www.youtube.com/") and (text := parse_json3(ydl.urlopen(track).read())):
+                    return text, "captions"
                 if not speech:
                     return "", None
                 if (info.get("duration") or 0) > MAX_SECONDS:

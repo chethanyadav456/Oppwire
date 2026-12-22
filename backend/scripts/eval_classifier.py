@@ -14,11 +14,11 @@ import numpy as np
 BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
 
-from oppwire.learn.embedder import load_embedder  # noqa: E402
-from oppwire.learn.learner import SEED_PATH  # noqa: E402
-from oppwire.learn.model import fit  # noqa: E402
-from oppwire.llm.base import PostView, UserPrefs  # noqa: E402
-from oppwire.llm.builtin import classify_builtin  # noqa: E402
+from oppwire.learn.embedder import load_embedder
+from oppwire.learn.learner import SEED_PATH
+from oppwire.learn.model import fit
+from oppwire.llm.base import PostView, UserPrefs
+from oppwire.llm.builtin import classify_builtin
 
 HOLDOUT_PATH = BACKEND / "tests" / "data" / "holdout_posts.jsonl"
 

@@ -33,7 +33,7 @@ def test_python_m_oppwire_version():
     result = subprocess.run(
         [sys.executable, "-m", "oppwire", "--version"],
         cwd=BACKEND,
-        capture_output=True,
+        capture_output=True, check=False,
         text=True,
         encoding="utf-8",
     )

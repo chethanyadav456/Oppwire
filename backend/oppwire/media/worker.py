@@ -16,7 +16,13 @@ from datetime import timedelta
 from sqlalchemy import and_, select
 
 from ..db import utcnow
-from ..llm.base import NotAuthenticated, NotConfigured, ProviderError, ProviderUnavailable, RateLimited
+from ..llm.base import (
+    NotAuthenticated,
+    NotConfigured,
+    ProviderError,
+    ProviderUnavailable,
+    RateLimited,
+)
 from ..llm.registry import LLMSettings, build_provider
 from ..llm.secrets_store import SecretStore
 from ..llm.worker import load_settings, reclassify
@@ -112,7 +118,7 @@ class MediaWorker:
                     break
                 except (MediaError, ProviderError) as e:
                     failure = str(e)
-                except Exception as e:  # one odd post must not stall the queue
+                except Exception as e:  # one odd post must not stall the queue  # noqa: BLE001 - one bad post must not stop the rest of the batch
                     failure = f"unexpected error ({type(e).__name__})"
             if defer and not any(texts):
                 self.deferred.add(post.id)
@@ -240,7 +246,7 @@ class MediaWorker:
                 did = await self.run_once() > 0
             except asyncio.CancelledError:
                 raise
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - a failing pass is logged, never fatal
                 log.error("media iteration failed", extra={"event": "media_error", "error": type(e).__name__})
                 did = False
             await asyncio.sleep(1 if did else WAIT_SECONDS if self.waiting else POLL_SECONDS)

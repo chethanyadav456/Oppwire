@@ -89,7 +89,7 @@ def model_names(payload: object, collection: str, field: str) -> set[str]:
     """Distinguish a valid empty model list from an unusable provider response."""
     entries = payload.get(collection) if isinstance(payload, dict) else None
     if not isinstance(entries, list):
-        raise ValueError("Invalid model list")
+        raise ValueError("Invalid model list")  # noqa: TRY004 - response data has the wrong shape, not a wrong argument type
     names = set()
     for entry in entries:
         name = entry.get(field) if isinstance(entry, dict) else None
@@ -156,7 +156,7 @@ def user_payload(posts: list[PostView], prefs: UserPrefs) -> str:
 
 # ---- validation ------------------------------------------------------------------------------
 
-_FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.S)
+_FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL)
 
 
 def _items(data: object) -> list:

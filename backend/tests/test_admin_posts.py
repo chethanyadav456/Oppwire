@@ -1,9 +1,8 @@
 import base64
 
 import pytest
-from sqlalchemy import select
-
 from conftest import make_post
+
 from oppwire.db import utcnow
 from oppwire.models import Classification, Post
 

@@ -2,12 +2,11 @@ import json
 import logging
 
 import httpx2
-import pytest
-
 from conftest import make_post
+from test_provider_http import SdkStub, a_msg, good
+
 from oppwire.llm.anthropic_api import AnthropicAPIProvider
 from oppwire.logging_setup import JsonFormatter
-from test_provider_http import SdkStub, a_msg, good
 
 KEY = "sk-ant-TOPSECRET-9f8e7d"
 

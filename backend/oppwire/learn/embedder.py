@@ -47,5 +47,5 @@ def load_embedder() -> OnnxEmbedder:
         tokenizer.enable_truncation(max_length=512)
         tokenizer.enable_padding(pad_id=tokenizer.token_to_id("<pad>"), pad_token="<pad>")
         return OnnxEmbedder(onnxruntime.InferenceSession(model, providers=["CPUExecutionProvider"]), tokenizer)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - any load failure means the local model is unavailable
         raise ModelUnavailable(f"The local model could not be loaded ({type(e).__name__}).") from None

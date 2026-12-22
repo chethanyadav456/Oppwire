@@ -99,7 +99,7 @@ async def test_llm(request: Request, db: Session = Depends(get_db)):
         test = {"ran": True, "ok": bool(results), "results": results, "error": None if results else "provider returned no results"}
     except ProviderError as e:
         test = {"ran": True, "ok": False, "results": [], "error": str(e)}
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - the test endpoint reports failures instead of erroring itself
         test = {"ran": True, "ok": False, "results": [], "error": f"unexpected error ({type(e).__name__})"}
     return {"health": health, "test": test | {"latency_ms": round((time.perf_counter() - t0) * 1000)}}
 

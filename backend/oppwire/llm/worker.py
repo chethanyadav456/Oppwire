@@ -17,7 +17,15 @@ from sqlalchemy.orm import Session, aliased
 from ..db import utcnow
 from ..models import Classification, Embedding, Post, Setting
 from ..schemas import ClassificationOut
-from .base import MAX_POST_CHARS, NotAuthenticated, NotConfigured, PostView, ProviderError, RateLimited, UserPrefs
+from .base import (
+    MAX_POST_CHARS,
+    NotAuthenticated,
+    NotConfigured,
+    PostView,
+    ProviderError,
+    RateLimited,
+    UserPrefs,
+)
 from .builtin import classify_builtin
 from .registry import LLMSettings, build_provider
 from .secrets_store import SecretStore
@@ -167,7 +175,7 @@ class Worker:
         if self.learner:  # before the gate, so the provider is chosen on the model's confidence
             try:
                 await self._db(self.learner.step, s.prefs)
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - a failing classification step skips this pass, it never kills the worker
                 log.error("learner failed", extra={"event": "learner_error", "error": type(e).__name__})
         if s.provider == "off":
             return stats
@@ -201,7 +209,7 @@ class Worker:
             return stats | {"skipped": "auth"}
         except ProviderError as e:
             return await self._fail(stats, batch, s, model, str(e))
-        except Exception as e:  # never let one bad batch kill the loop
+        except Exception as e:  # never let one bad batch kill the loop  # noqa: BLE001 - one bad post must not lose the rest of the batch
             return await self._fail(stats, batch, s, model, f"unexpected error ({type(e).__name__})")
         self.rl_streak, self.last_error = 0, None
         got = {r.id: r for r in results}
@@ -238,7 +246,7 @@ class Worker:
                 did = (await self.run_once())["batch"] > 0
             except asyncio.CancelledError:
                 raise
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - a failing pass is logged, never fatal
                 log.error("worker iteration failed", extra={"event": "worker_error", "error": type(e).__name__})
                 did = False
             await asyncio.sleep(1 if did else POLL_SECONDS)

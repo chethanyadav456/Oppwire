@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends

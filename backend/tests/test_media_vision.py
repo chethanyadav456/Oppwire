@@ -5,10 +5,17 @@ import httpx
 import httpx2
 import pytest
 import respx
-
 from test_provider_http import SdkStub
-from oppwire.llm.base import IMAGE_PROMPT, NotAuthenticated, NotConfigured, ProviderError, ProviderUnavailable, RateLimited
+
 from oppwire.llm.anthropic_api import AnthropicAPIProvider
+from oppwire.llm.base import (
+    IMAGE_PROMPT,
+    NotAuthenticated,
+    NotConfigured,
+    ProviderError,
+    ProviderUnavailable,
+    RateLimited,
+)
 from oppwire.llm.claude_cli import ClaudeCodeCLIProvider
 from oppwire.llm.ollama import OllamaProvider
 from oppwire.llm.openai_compat import OpenAICompatibleProvider

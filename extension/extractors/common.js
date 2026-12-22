@@ -1,5 +1,5 @@
 // Shared DOM helpers. Extractors only READ the DOM; they never click, scroll or navigate.
-export const clean = (s) => (s ?? '').replace(/[ \t ]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
+export const clean = (s) => (s ?? '').replace(/[ \t\u00a0]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
 
 /** Visible text, keeping emoji (rendered as <img alt>) and line breaks. innerText is avoided: it forces layout. */
 export function readText(el) {

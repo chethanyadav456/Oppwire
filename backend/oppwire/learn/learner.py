@@ -46,7 +46,7 @@ class Learner:
         try:
             self.embedder = self._load()
             self.state = "ready"
-        except Exception as e:  # keyword rules carry on; tried again at the next start
+        except Exception as e:  # noqa: BLE001 - keyword rules carry on; tried again at the next start
             self.state = "unavailable"
             log.warning("model not loaded", extra={"event": "learner_unavailable", "error": type(e).__name__})
 
