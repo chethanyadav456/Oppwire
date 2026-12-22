@@ -531,6 +531,25 @@ async def test_an_inconclusive_probe_keeps_the_refusal_and_probes_again(ctx):
     assert ctx.media.vision == {}
 
 
+@pytest.mark.parametrize("path,body", [("/admin/settings/llm", {"provider": "ollama"}),
+                                       ("/admin/settings/media", {"reader": "ai"})])
+async def test_a_settings_change_reprobes_a_blind_model(ctx, client, admin, path, body):
+    # The verdict key cannot see a same-name model gaining vision server-side, so every settings
+    # change clears the cache: without that, fixing the setup would leave posts waiting forever.
+    ctx.app.state.media_worker = ctx.media
+    ctx.settings("ollama", reader="ai")
+    ctx.provider.fail = ProviderError("Provider returned HTTP 400.")
+    pid = await ctx.add(ocr=NO_TEXT)
+    await ctx.media.run_once()
+    assert ctx.media.vision and ctx.post(pid).media_attempts == 0
+    calls = ctx.provider.calls
+    r = client.put(path, json=body, headers=admin)
+    assert r.status_code == 200 and ctx.media.vision == {}
+    ctx.provider.fail = None  # the user fixed the model under the same name
+    await ctx.media.run_once()
+    assert ctx.post(pid).media_status == "done" and ctx.provider.calls > calls
+
+
 async def test_a_working_model_probe_once_then_never_again(ctx, clock):
     ctx.settings("anthropic", reader="ai")
     ctx.provider = Refusing()
