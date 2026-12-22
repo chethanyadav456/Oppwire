@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../data/store';
 import type { Post } from '../data/types';
 import { clockTime, until } from '../lib/time';
+import { downloadText, postsToICS } from '../lib/export';
 import { getSetting, setSetting } from '../lib/settings';
 import { AgendaRow, Button, CalendarCell, EmptyState, SegmentedControl, Tooltip } from '../ui';
 import { useVisiblePosts } from '../app/hooks';
@@ -109,6 +110,9 @@ export function Calendar() {
           </div>
         ) : null}
         <span className="spacer" />
+        {dated.length ? (
+          <Button variant="secondary" size="sm" icon="download" onClick={() => downloadText(`oppwire-deadlines-${new Date().toISOString().slice(0, 10)}.ics`, postsToICS(dated), 'text/calendar')}>Export .ics</Button>
+        ) : null}
         <SegmentedControl label="Calendar view" size="sm" value={view} onChange={(v) => { setView(v); setSetting('view.calendar', v); }} options={[{ value: 'month', label: 'Month' }, { value: 'agenda', label: 'Agenda' }]} />
       </div>
       {!dated.length ? (

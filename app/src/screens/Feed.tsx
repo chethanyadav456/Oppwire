@@ -4,6 +4,7 @@ import type { Category, Source } from '../data/types';
 import { until } from '../lib/time';
 import { getSetting, setSetting } from '../lib/settings';
 import { comparePosts, DEFAULT_SORT, isSortState, SORTS, type SortState } from '../lib/sort';
+import { downloadText, postsToCSV, postsToJSON, postsToMarkdown } from '../lib/export';
 import { Button, EmptyState, FilterChip, Select, SegmentedControl, Skeleton, SourceGlyph, TextField } from '../ui';
 import { useDelayed, useVisiblePosts } from '../app/hooks';
 import { PostCards, PostTable } from '../app/PostViews';
@@ -63,6 +64,12 @@ export function Feed({ isSavedOnly: savedOnly }: { isSavedOnly?: boolean }) {
   };
   const changeView = (v: string) => { setView(v as View); setSetting(`view.${key}`, v); };
   const upcoming = posts.filter((p) => p.deadline && (until(p.deadline)?.daysLeft ?? -1) >= 0).length;
+  const exportAs = (format: string) => {
+    const stamp = new Date().toISOString().slice(0, 10);
+    const mime = { markdown: 'text/markdown', csv: 'text/csv', json: 'application/json' }[format] ?? 'text/plain';
+    const text = format === 'markdown' ? postsToMarkdown(posts) : format === 'csv' ? postsToCSV(posts) : postsToJSON(posts);
+    downloadText(`oppwire-${key}-${stamp}.${format === 'markdown' ? 'md' : format}`, text, mime);
+  };
 
   return (
     <div className="screen">
@@ -71,6 +78,7 @@ export function Feed({ isSavedOnly: savedOnly }: { isSavedOnly?: boolean }) {
         <span className="mono-sm">{posts.length}</span>
         {upcoming ? <span className="screen__sub body-sm">{upcoming} with a deadline</span> : null}
         <span className="spacer" />
+        <Select label="Export" icon="download" selected={[]} onChange={(v) => v[0] && exportAs(v[0])} options={[{ value: 'markdown', label: 'As Markdown' }, { value: 'csv', label: 'As CSV' }, { value: 'json', label: 'As JSON' }]} />
         <SegmentedControl label="View" size="sm" value={view} onChange={changeView} options={[{ value: 'list', icon: 'list', title: 'List view' }, { value: 'table', icon: 'table-2', title: 'Table view' }]} />
       </div>
       <div className="filters" role="search" aria-label="Filter posts">

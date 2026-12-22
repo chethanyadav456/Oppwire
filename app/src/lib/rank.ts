@@ -33,6 +33,54 @@ function containsPhrase(p: Post, needle: string): boolean {
   return [p.text, p.mediaText ?? '', p.videoText ?? '', p.location ?? '', ...p.tags].some((s) => s.toLowerCase().includes(needle));
 }
 
+const CATEGORIES = ['opportunity', 'event', 'concept', 'news', 'noise'];
+const SOURCES = ['linkedin', 'x', 'instagram', 'youtube'];
+
+function clauseError(clause: string): string | null {
+  if (!clause) return 'Empty clause. Remove the extra "and".';
+  if (/^"([^"]+)"$/.test(clause)) return null; // quoted phrase
+  if (clause.startsWith('"') || clause.endsWith('"')) return `Unbalanced quotes in ${clause}.`;
+  const field = /^(location|category|author|source) is(?:$|\s+(.*)$)/.exec(clause);
+  if (field) {
+    const [, name, value] = field;
+    if (!value?.trim()) return `"${name} is" needs a value.`;
+    if (name === 'category' && !CATEGORIES.includes(value)) return `Unknown category "${value}". Use ${CATEGORIES.join(', ')}.`;
+    if (name === 'source' && !SOURCES.includes(value)) return `Unknown source "${value}". Use ${SOURCES.join(', ')}.`;
+    return null;
+  }
+  if (/^deadline\s*</.test(clause)) {
+    if (!/^deadline\s*<\s*\d+\s*days?$/.test(clause)) return `Deadline clauses look like "deadline < 7 days".`;
+    const n = Number(/(\d+)/.exec(clause)?.[1]);
+    if (n < 1) return 'The deadline window must be at least 1 day.';
+    return null;
+  }
+  return null; // anything else is a plain phrase
+}
+
+/** Splits on the joining "and" the way matchesRule does, respecting quoted phrases. */
+function clauses(condition: string): string[] {
+  const rule = condition.trim().toLowerCase();
+  const out: string[] = [];
+  let start = 0;
+  for (const match of rule.matchAll(/"[^"]*"|\s+and(?:\s+|$)/g)) {
+    if (match[0].startsWith('"')) continue;
+    out.push(rule.slice(start, match.index).trim());
+    start = match.index + match[0].length;
+  }
+  out.push(rule.slice(start).trim());
+  return out;
+}
+
+/** Null when every clause of the condition is valid boost-rule syntax, otherwise the first problem. */
+export function validateCondition(condition: string): string | null {
+  if (!condition.trim()) return 'The condition is empty.';
+  for (const clause of clauses(condition)) {
+    const err = clauseError(clause);
+    if (err) return err;
+  }
+  return null;
+}
+
 export function matchesRule(p: Post, condition: string, now = Date.now()): boolean {
   // Consume complete quotes before looking for the next conjunction.
   const rule = lower(condition);

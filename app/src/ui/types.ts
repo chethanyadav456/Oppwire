@@ -8,7 +8,7 @@ export type IconName =
   | 'cpu' | 'search' | 'chevron-down' | 'eye-off' | 'link' | 'circle-check' | 'circle-x' | 'info' | 'radio'
   | 'sun' | 'list' | 'table-2' | 'plug' | 'copy' | 'command' | 'arrow-right' | 'chevron-left' | 'chevron-right'
   | 'filter' | 'corner-down-left' | 'settings' | 'bookmark-check' | 'sliders-horizontal'
-  | 'image' | 'plus' | 'globe' | 'monitor' | 'moon' | 'rotate-ccw' | 'tag' | 'ban' | 'map-pin' | 'trending-up' | 'file-text' | 'trash-2';
+  | 'image' | 'plus' | 'globe' | 'monitor' | 'moon' | 'download' | 'rotate-ccw' | 'tag' | 'ban' | 'map-pin' | 'trending-up' | 'file-text' | 'trash-2';
 export type Source = 'linkedin' | 'x' | 'instagram' | 'youtube';
 export type Category = 'opportunity' | 'event' | 'concept' | 'news' | 'noise';
 
