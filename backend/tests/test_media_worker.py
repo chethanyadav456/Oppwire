@@ -67,6 +67,8 @@ class Scripted(Vision):
 
     async def read_image(self, data, mime):
         self.calls += 1
+        if data == media_worker.PROBE_PNG:  # the script is about the post images; the probe just proves vision works
+            return "probe"
         outcome = self.outcomes.pop(0)
         if isinstance(outcome, BaseException):
             raise outcome
@@ -474,12 +476,72 @@ async def test_fallback_without_a_key_waits_for_one(ctx):
 
 async def test_fallback_refusal_on_a_textless_image_is_retried_later(ctx):
     ctx.settings("ollama", reader="tesseract_then_ai")
-    ctx.provider.fail = ProviderError("Ollama returned HTTP 400.")
-    pid = await ctx.add(ocr=("", 0.0))
+    ctx.provider = Refusing()  # refuses the post image but reads the probe fine: a genuine refusal
+    pid = await ctx.add(ocr=("", 0.0), url_part="refused")
     await ctx.media.run_once()
     await ctx.media.run_once()
     assert (ctx.post(pid).media_status, ctx.post(pid).media_attempts) == (None, 1)
     assert len(ctx.fetched) == 1
+
+
+@READERS
+async def test_a_blind_model_waits_posts_instead_of_failing_them(ctx, reader):
+    # A vision-incapable model rejects every image with the same 4xx a refusal produces. The probe
+    # image fails the same way, so the model is blind and posts must wait uncharged, not burn attempts.
+    ctx.settings("ollama", reader=reader)
+    ctx.provider.fail = ProviderError("Provider returned HTTP 400.")
+    pid = await ctx.add(ocr=NO_TEXT)
+    assert await ctx.media.run_once() == 0
+    assert (ctx.post(pid).media_status, ctx.post(pid).media_attempts) == (None, 0)
+    assert ctx.media.status()["last_error"] == media_worker.BLIND
+    assert ctx.provider.calls == 2  # the read plus the one probe
+
+
+@READERS
+async def test_the_blind_verdict_is_cached_and_costs_nothing_more(ctx, clock, reader):
+    ctx.settings("ollama", reader=reader)
+    ctx.provider.fail = ProviderError("Provider returned HTTP 400.")
+    pid = await ctx.add(ocr=NO_TEXT)
+    await ctx.media.run_once()
+    calls = ctx.provider.calls
+    clock[0] += 10 * PAUSE_SECONDS  # past every pause: nothing should be asked again anyway
+    await ctx.media.run_once()
+    assert ctx.provider.calls == calls and ctx.post(pid).media_attempts == 0
+    # a different model probes afresh instead of inheriting the verdict
+    ctx.provider.model = "other"
+    await ctx.media.run_once()
+    assert ctx.provider.calls == calls + 2
+
+
+async def test_an_inconclusive_probe_keeps_the_refusal_and_probes_again(ctx):
+    class Flaky(Vision):
+        async def read_image(self, data, mime):
+            from oppwire.media.worker import PROBE_PNG
+            self.calls += 1
+            if data == PROBE_PNG:
+                raise RateLimited("slow down")
+            raise ProviderError("Provider returned HTTP 400.")
+
+    ctx.settings("ollama", reader="ai")
+    ctx.provider = Flaky()
+    pid = await ctx.add(ocr=NO_TEXT)
+    await ctx.media.run_once()
+    # the probe was inconclusive, so the post is charged as a genuine refusal and nothing is cached
+    assert ctx.post(pid).media_attempts == 1
+    assert ctx.media.vision == {}
+
+
+async def test_a_working_model_probe_once_then_never_again(ctx, clock):
+    ctx.settings("anthropic", reader="ai")
+    ctx.provider = Refusing()
+    first, second = await ctx.add(url_part="refused"), await ctx.add(url_part="refused")
+    await ctx.media.run_once()
+    assert ctx.post(first).media_attempts == 1 and ctx.post(second).media_attempts == 1
+    assert ctx.media.vision  # the probe proved vision works
+    assert (ctx.provider.refused, ctx.provider.calls) == (2, 1)  # two refused reads, one probe
+    clock[0] += PAUSE_SECONDS
+    await ctx.media.run_once()
+    assert (ctx.provider.refused, ctx.provider.calls) == (4, 1)  # two retries, and never another probe
 
 
 async def test_longest_caption_and_image_text_both_reach_the_provider(ctx):
