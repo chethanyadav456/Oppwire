@@ -7,7 +7,7 @@ import { comparePosts, DEFAULT_SORT, isSortState, SORTS, type SortState } from '
 import { downloadText, postsToCSV, postsToJSON, postsToMarkdown } from '../lib/export';
 import { Button, EmptyState, FilterChip, Select, SegmentedControl, Skeleton, SourceGlyph, TextField } from '../ui';
 import { usePostActions } from '../app/actions';
-import { useDelayed, useVisiblePosts } from '../app/hooks';
+import { useBlockFilter, useDelayed, useServerSearch, useVisiblePosts } from '../app/hooks';
 import { PostCards, PostTable } from '../app/PostViews';
 import { useListIds } from '../app/selection';
 
@@ -41,10 +41,15 @@ export function Feed({ isSavedOnly: savedOnly }: { isSavedOnly?: boolean }) {
   const [selecting, setSelecting] = useState(false);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const act = usePostActions();
+  const unblocked = useBlockFilter();
+  const serverHits = useServerSearch(q);
 
   const posts = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    const base = showDismissed ? dismissed : all;
+    // Server hits reach posts of any age, so they replace the in-memory window as the base when the search has landed.
+    const base = serverHits
+      ? unblocked(serverHits).filter((p) => (showDismissed ? flags[p.id]?.dismissed : !flags[p.id]?.dismissed))
+      : showDismissed ? dismissed : all;
     return base.filter((p) => {
       if (savedOnly && !flags[p.id]?.saved) return false;
       if (saved && !flags[p.id]?.saved) return false;
@@ -53,9 +58,9 @@ export function Feed({ isSavedOnly: savedOnly }: { isSavedOnly?: boolean }) {
       if (cat.length && !cat.includes(p.category)) return false;
       if (prio.length && p.priority < Number(prio[0])) return false;
       if (date.length && Date.now() - Date.parse(p.seenAt) > RANGE[date[0]]) return false;
-      return !needle || `${p.author} ${p.title ?? ''} ${p.summary} ${p.tags.join(' ')} ${p.location ?? ''}`.toLowerCase().includes(needle);
+      return !needle || `${p.author} ${p.title ?? ''} ${p.summary} ${p.text} ${p.tags.join(' ')} ${p.location ?? ''}`.toLowerCase().includes(needle);
     }).sort((a, b) => comparePosts(sort.by, sort.dir, a, b));
-  }, [all, dismissed, flags, savedOnly, saved, hasDeadline, src, cat, prio, date, q, showDismissed, sort]);
+  }, [all, dismissed, flags, savedOnly, saved, hasDeadline, src, cat, prio, date, q, showDismissed, sort, serverHits, unblocked]);
 
   useListIds(posts.map((p) => p.id));
   const visible = new Set(posts.map((p) => p.id));

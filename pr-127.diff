@@ -1,0 +1,340 @@
+diff --git a/extension/content/overlay.js b/extension/content/overlay.js
+index b301f43..c0964f5 100644
+--- a/extension/content/overlay.js
++++ b/extension/content/overlay.js
+@@ -38,7 +38,6 @@ export function createOverlay({
+   const layer = el(doc, 'div', 'layer');
+   const panel = el(doc, 'aside', 'panel');
+   const head = el(doc, 'h4'); const title = el(doc, 'span', '', 'Oppwire debug'); const toggle = el(doc, 'button', '', '–');
+-  toggle.setAttribute('aria-label', 'Collapse panel');
+   head.append(title, toggle);
+   const body = el(doc, 'div', 'body');
+   const rows = {/* empty */};
+@@ -48,7 +47,14 @@ export function createOverlay({
+   body.insertBefore(bar, rows.counts.parentNode); body.append(log);
+   panel.append(head, body);
+   shadow.append(layer, panel);
+-  toggle.addEventListener('click', () => { panel.classList.toggle('collapsed'); toggle.textContent = panel.classList.contains('collapsed') ? '+' : '–'; });
++  const setCollapsed = (collapsed) => {
++    panel.classList.toggle('collapsed', collapsed);
++    toggle.textContent = collapsed ? '+' : '–';
++    toggle.setAttribute('aria-expanded', String(!collapsed));
++    toggle.setAttribute('aria-label', collapsed ? 'Expand panel' : 'Collapse panel');
++  };
++  toggle.addEventListener('click', () => setCollapsed(!panel.classList.contains('collapsed')));
++  setCollapsed(false);
+   doc.documentElement.append(host);
+ 
+   const tracked = new Map(); // node -> { state, reason, shownAt, box }
+diff --git a/extension/popup/popup.html b/extension/popup/popup.html
+index 7fa569f..11b9c18 100644
+--- a/extension/popup/popup.html
++++ b/extension/popup/popup.html
+@@ -23,10 +23,12 @@ <h2>Connection</h2>
+       <input id="port" type="number" min="1024" max="65535">
+       <button id="save-port">Save</button>
+     </div>
++    <p id="port-msg" class="hint" role="status"></p>
+     <div class="row">
+       <button id="flush">Flush now</button>
+       <button id="unpair" class="danger">Unpair</button>
+     </div>
++    <p id="flush-msg" class="hint" role="status"></p>
+   </section>
+   <section id="pair-pop" hidden>
+     <h2>Pair with the desktop app</h2>
+diff --git a/extension/popup/popup.js b/extension/popup/popup.js
+index 64674e2..1b3d9b1 100644
+--- a/extension/popup/popup.js
++++ b/extension/popup/popup.js
+@@ -1,3 +1,4 @@
++import { RUN_ALARM } from '../background/scheduler.js';
+ import { checkHealth } from '../lib/api.js';
+ import { pair, unpair } from '../lib/pairing.js';
+ import { queuedCount } from '../lib/queue.js';
+@@ -13,11 +14,11 @@ const refreshBadge = () => chrome.runtime.sendMessage({ type: 'refresh' }).catch
+ 
+ async function render() {
+   const [token, status, settings, queued, health] = await Promise.all([getToken(), getStatus(), getSettings(), queuedCount(), checkHealth()]);
+-  setVal($('port'), settings.port);
++  if (!$('save-port').disabled) setVal($('port'), settings.port);
+   $('queued').textContent = queued;
+   const paired = !!token && !status.authFailed;
+   $('pair-toggle').hidden = paired;
+-  if (paired) $('pair-pop').hidden = true;
++  if (paired) setPairOpen(false);
+   $('unpair').disabled = !token;
+   let text; let cls = 'bad';
+   if (!health.ok) text = `Backend not reachable on port ${settings.port} (${health.error}). Is the Oppwire app running?`;
+@@ -28,7 +29,11 @@ async function render() {
+   $('status').className = cls;
+   for (const s of SITES) siteBoxes[s].checked = settings.sites[s]; // built once, so keyboard focus survives a refresh
+   $('overlay').checked = settings.overlay;
+-  renderAuto(settings.auto, (await chrome.storage.local.get('autorun')).autorun);
++  const { auto } = settings;
++  const alarm = auto.enabled && auto.everyHours > 0
++    ? await chrome.alarms?.get?.(RUN_ALARM)?.catch(() => null)
++    : null;
++  renderAuto(auto, (await chrome.storage.local.get('autorun')).autorun, alarm);
+ }
+ 
+ const siteBoxes = {/* empty */};
+@@ -70,7 +75,7 @@ function buildAuto() {
+   $('auto-hours').addEventListener('change', (e) => { const v = Math.floor(Number(e.target.value)); if (v >= 0 && v <= 168) patchAuto({ everyHours: v }); });
+ }
+ 
+-function renderAuto(auto, run) {
++function renderAuto(auto, run, alarm) {
+   $('auto-enabled').checked = auto.enabled;
+   $('auto-startup').checked = auto.onStartup;
+   $('auto-speed').value = auto.speed;
+@@ -89,6 +94,7 @@ function renderAuto(auto, run) {
+       else if (r) lines.push([NAMES[s], `${r.collected} collected, ${r.status === 'done' ? 'done' : `stopped (${r.reason})`}`]);
+     }
+   }
++  if (alarm?.scheduledTime) lines.push(['Next auto run', new Date(alarm.scheduledTime).toLocaleString()]);
+   $('auto-status').replaceChildren(...lines.map(([a, b]) => {
+     const d = document.createElement('div');
+     d.append(Object.assign(document.createElement('span'), { textContent: a }), Object.assign(document.createElement('span'), { textContent: b }));
+@@ -104,16 +110,41 @@ $('auto-run').addEventListener('click', async () => {
+ $('auto-stop').addEventListener('click', async () => { await chrome.runtime.sendMessage({ type: 'auto-stop' }).catch(() => {/* empty */}); await render(); });
+ 
+ $('save-port').addEventListener('click', async () => {
+-  const port = Number($('port').value);
+-  if (Number.isInteger(port) && port >= 1024 && port <= 65535) { await setSettings({ port }); await render(); }
++  const input = $('port');
++  const message = $('port-msg');
++  const port = Number(input.value);
++  if (!Number.isInteger(port) || port < 1024 || port > 65535) {
++    message.textContent = 'Port must be a whole number from 1024 to 65535.';
++    return;
++  }
++  $('save-port').disabled = true;
++  message.textContent = '';
++  try {
++    await setSettings({ port });
++  } catch {
++    if (Number(input.value) === port) message.textContent = 'Could not save the port. Try again.';
++    return;
++  } finally {
++    $('save-port').disabled = false;
++  }
++  if (Number(input.value) !== port) return;
++  message.textContent = `Saved. Using port ${port}.`;
++  await render();
+ });
+-$('pair-toggle').addEventListener('click', () => {
+-  const pop = $('pair-pop');
+-  pop.hidden = !pop.hidden;
+-  $('pair-toggle').setAttribute('aria-expanded', String(!pop.hidden));
+-  if (!pop.hidden) $('code').focus();
++$('port').addEventListener('input', () => { $('port-msg').textContent = ''; });
++
++function setPairOpen(open) {
++  $('pair-pop').hidden = !open;
++  $('pair-toggle').setAttribute('aria-expanded', String(open));
++  if (open) $('code').focus();
++}
++
++$('pair-toggle').addEventListener('click', () => setPairOpen($('pair-pop').hidden));
++document.addEventListener('keydown', (e) => {
++  if (e.key !== 'Escape' || $('pair-pop').hidden) return;
++  setPairOpen(false);
++  $('pair-toggle').focus();
+ });
+-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('pair-pop').hidden = true; $('pair-toggle').setAttribute('aria-expanded', 'false'); } });
+ $('pair').addEventListener('click', async () => {
+   $('pair-msg').textContent = '';
+   try { await pair($('code').value, $('profile').value); $('code').value = ''; await refreshBadge(); } catch (e) { $('pair-msg').textContent = e.message; }
+@@ -121,7 +152,11 @@ $('pair').addEventListener('click', async () => {
+ });
+ $('flush').addEventListener('click', async () => {
+   // The worker owns the upload, queue removal and badge even if this popup closes.
+-  await chrome.runtime.sendMessage({ type: 'flush-now' }).catch(() => {/* empty */});
++  const result = await chrome.runtime.sendMessage({ type: 'flush-now' }).catch(() => null);
++  const parts = result ? [`${result.sent ?? 0} sent`] : ['no response from the worker'];
++  if (result?.dropped) parts.push(`${result.dropped} dropped`);
++  if (result?.reason && result.reason !== 'ok') parts.push(result.reason);
++  $('flush-msg').textContent = `Flush: ${parts.join(', ')}.`;
+   await render();
+ });
+ $('unpair').addEventListener('click', async () => { await unpair(); await refreshBadge(); await render(); });
+diff --git a/extension/test/overlay.test.js b/extension/test/overlay.test.js
+index ababf66..77f881f 100644
+--- a/extension/test/overlay.test.js
++++ b/extension/test/overlay.test.js
+@@ -82,14 +82,20 @@ test('closed Shadow DOM + panel toggle', () => {
+     assert.ok(panel);
+     assert.ok(toggle);
+     assert.equal(toggle.textContent, '–');
++    assert.equal(toggle.getAttribute('aria-expanded'), 'true');
++    assert.equal(toggle.getAttribute('aria-label'), 'Collapse panel');
+ 
+     toggle.click();
+     assert.ok(panel.classList.contains('collapsed'));
+     assert.equal(toggle.textContent, '+');
++    assert.equal(toggle.getAttribute('aria-expanded'), 'false');
++    assert.equal(toggle.getAttribute('aria-label'), 'Expand panel');
+ 
+     toggle.click();
+     assert.equal(panel.classList.contains('collapsed'), false);
+     assert.equal(toggle.textContent, '–');
++    assert.equal(toggle.getAttribute('aria-expanded'), 'true');
++    assert.equal(toggle.getAttribute('aria-label'), 'Collapse panel');
+     o.destroy();
+   } finally {
+     spy.restore();
+diff --git a/extension/test/popup.test.js b/extension/test/popup.test.js
+index 4eda2d4..613c7a8 100644
+--- a/extension/test/popup.test.js
++++ b/extension/test/popup.test.js
+@@ -5,10 +5,11 @@ import { installChrome, loadHtml } from './helpers.js';
+ 
+ let refresh; // the popup's 5-second render
+ 
+-async function openPopup(name) {
++async function openPopup(name, setup = () => {}) {
+   const data = installChrome();
+   data.autorun = { state: 'done', results: { x: { status: 'done', collected: 3 } } };
+   chrome.runtime = { sendMessage: async () => ({/* empty */}) };
++  setup(data);
+   const { window } = loadHtml('../popup/popup.html', 'chrome-extension://test/popup/popup.html');
+   globalThis.document = window.document;
+   globalThis.matchMedia = () => ({ matches: false });
+@@ -16,12 +17,19 @@ async function openPopup(name) {
+   globalThis.setInterval = (fn) => { refresh = fn; return 0; };
+ 
+   await import(`../popup/popup.js?${name}`);
+-  const status = () => window.document.getElementById('auto-status').textContent;
+-  for (let i = 0; i < 100 && !status(); i++) await new Promise((r) => setTimeout(r, 10));
++  await waitFor(() => window.document.getElementById('auto-status').textContent);
+ 
+   return window.document;
+ }
+ 
++async function waitFor(condition) {
++  for (let i = 0; i < 100; i++) {
++    if (condition()) return;
++    await new Promise((resolve) => setTimeout(resolve, 10));
++  }
++  assert.fail('Timed out waiting for the popup to update');
++}
++
+ test('popup builds and renders the auto-scroll rows, including last-run results', async () => {
+   const doc = await openPopup('auto');
+   assert.equal(doc.querySelectorAll('#auto-sites .auto-site').length, 4);
+@@ -39,11 +47,113 @@ test('Flush now delegates to the worker and renders its updated status', async (
+   globalThis.fetch = async () => ({ ok: true });
+   doc.getElementById('flush').click();
+   const status = () => doc.getElementById('status').textContent;
+-  for (let i = 0; i < 100 && !status().includes('rejected'); i++) await new Promise((r) => setTimeout(r, 10));
++  await waitFor(() => status().includes('rejected'));
++  assert.match(doc.getElementById('flush-msg').textContent, /0 sent, auth/);
+   assert.deepEqual(messages, [{ type: 'flush-now' }]);
+   assert.match(status(), /rejected/);
+ });
+ 
++test('Save reports an invalid port and confirms a saved one', async () => {
++  const doc = await openPopup('port');
++  const port = doc.getElementById('port');
++  const msg = () => doc.getElementById('port-msg').textContent;
++  port.value = '80';
++  doc.getElementById('save-port').click();
++  assert.match(msg(), /1024 to 65535/);
++  port.value = '48000';
++  port.dispatchEvent(new doc.defaultView.Event('input'));
++  assert.equal(msg(), '');
++  doc.getElementById('save-port').click();
++  await waitFor(() => /Saved/.test(msg()));
++  assert.match(msg(), /48000/);
++});
++
++test('Save reports a storage failure and allows a retry', async () => {
++  const doc = await openPopup('port-error');
++  const save = doc.getElementById('save-port');
++  const msg = doc.getElementById('port-msg');
++  const original = chrome.storage.local.set;
++  chrome.storage.local.set = async () => { throw new Error('Storage unavailable'); };
++  doc.getElementById('port').value = '65535';
++  save.click();
++  await waitFor(() => !save.disabled);
++  assert.match(msg.textContent, /Could not save/);
++  chrome.storage.local.set = original;
++  save.click();
++  await waitFor(() => /Saved/.test(msg.textContent));
++  assert.equal((await chrome.storage.local.get('settings')).settings.port, 65535);
++});
++
++test('Save does not confirm an edit made while the previous save is in flight', async () => {
++  const doc = await openPopup('port-edit');
++  const port = doc.getElementById('port');
++  const save = doc.getElementById('save-port');
++  port.value = '1024';
++  save.click();
++  assert.ok(save.disabled);
++  port.value = '48000';
++  port.dispatchEvent(new doc.defaultView.Event('input'));
++  await waitFor(() => !save.disabled);
++  assert.equal(port.value, '48000');
++  assert.equal(doc.getElementById('port-msg').textContent, '');
++  assert.equal((await chrome.storage.local.get('settings')).settings.port, 1024);
++});
++
++test('Flush now reports what the worker sent and dropped', async () => {
++  const doc = await openPopup('flush-msg');
++  chrome.runtime.sendMessage = async () => ({ sent: 7, dropped: 2 });
++  doc.getElementById('flush').click();
++  const msg = () => doc.getElementById('flush-msg').textContent;
++  await waitFor(() => msg());
++  assert.match(msg(), /7 sent/);
++  assert.match(msg(), /2 dropped/);
++  chrome.runtime.sendMessage = async () => { throw new Error('Worker unavailable'); };
++  doc.getElementById('flush').click();
++  await waitFor(() => /no response/.test(msg()));
++  assert.doesNotMatch(msg(), /7 sent/);
++});
++
++test('Escape closes the pair popover and returns focus to its toggle', async () => {
++  const doc = await openPopup('escape');
++  const toggle = doc.getElementById('pair-toggle');
++  const pop = doc.getElementById('pair-pop');
++  const escape = () => doc.dispatchEvent(new doc.defaultView.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
++  escape();
++  assert.equal(pop.hidden, true, 'a closed popover stays closed');
++  toggle.click();
++  assert.equal(pop.hidden, false);
++  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
++  assert.equal(doc.activeElement, doc.getElementById('code'));
++  escape();
++  assert.equal(pop.hidden, true);
++  assert.equal(doc.activeElement, toggle);
++  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
++});
++
++test('pairing during a refresh also resets the popover state', async () => {
++  const doc = await openPopup('pair-refresh');
++  const toggle = doc.getElementById('pair-toggle');
++  toggle.click();
++  await chrome.storage.local.set({ token: 'paired' });
++  await refresh();
++  assert.equal(doc.getElementById('pair-pop').hidden, true);
++  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
++});
++
++test('auto-status shows the next scheduled run when periodic Auto-Scroll is on', async () => {
++  const when = Date.now() + 2 * 3600_000;
++  const doc = await openPopup('alarm', (data) => {
++    data.settings = { auto: { enabled: true, everyHours: 2 } };
++    chrome.alarms = { get: async (name) => ({ name, scheduledTime: when }) };
++  });
++  const status = doc.getElementById('auto-status').textContent;
++  assert.match(status, /Next auto run/);
++  assert.ok(status.includes(new Date(when).toLocaleString()));
++  await chrome.storage.local.set({ settings: { auto: { enabled: false, everyHours: 2 } } });
++  await refresh();
++  assert.doesNotMatch(doc.getElementById('auto-status').textContent, /Next auto run/);
++});
++
+ test('concurrent health and flush patches retain both updates', async (t) => {
+   installChrome();
+   // Node 22 has no Web Locks. Queue requests by name like the browser does.
