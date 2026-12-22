@@ -16,11 +16,13 @@ Use Cmd on macOS and Ctrl on Windows and Linux.
 | `Enter` | Open the post |
 | `o` | Open the original |
 | `s` | Save |
-| `d` | Dismiss |
+| `d` | Dismiss, or restore a dismissed post |
 | `e` | Mark done |
 | `g` then `t` | Today |
 | `g` then `f` | Feed |
 | `g` then `c` | Calendar |
+| `g` then `s` | Saved |
+| `?` | Show the shortcuts list in the app |
 | `Esc` | Close |
 
 Single-key shortcuts are inactive while you type in a text field.

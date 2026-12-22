@@ -11,7 +11,7 @@ import { useTheme } from '../lib/theme';
 import logoDark from '../assets/oppwire-horizontal-on-dark.svg';
 import logoLight from '../assets/oppwire-horizontal.svg';
 import symbol from '../assets/oppwire-symbol.svg';
-import { Banner, Button, CommandPalette, DetailPanel, NavItem, SyncIndicator, Toast, type CommandItem, type IconName } from '../ui';
+import { Banner, Button, CommandPalette, DetailPanel, Dialog, Kbd, NavItem, SyncIndicator, Toast, type CommandItem, type IconName } from '../ui';
 import { AiSettings } from '../screens/AiSettings';
 import { Calendar } from '../screens/Calendar';
 import { Feed } from '../screens/Feed';
@@ -39,6 +39,7 @@ const WIDE = '(min-width: 1360px)';
 export function Shell() {
   const [route, setRoute] = useState<Route>(() => (getSetting('onboarded', false) ? 'today' : 'onboarding'));
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
   const detailRef = useRef<HTMLElement>(null);
   const prevDetailOpen = useRef(false);
@@ -47,7 +48,7 @@ export function Shell() {
   useEffect(() => setOverride(null), [wide]); // crossing the breakpoint hands control back to the window width
   const collapsed = override ?? !wide;
 
-  const { theme } = useTheme();
+  const { theme, setPref } = useTheme();
   const store = useStore();
   const { all, open, dismissed } = useVisiblePosts();
   const sel = useSelection();
@@ -73,6 +74,7 @@ export function Shell() {
     dismiss: () => selected && (store.flags[selected.id]?.dismissed ? act.restore(selected) : act.dismiss(selected)),
     done: () => selected && act.done(selected), openOriginal: () => selected && act.open(selected),
     palette: () => setPaletteOpen((o) => !o), goto: goAndFocus, toggleSidebar: () => setOverride(!collapsed),
+    help: () => setShortcutsOpen(true),
     escape: () => {
       if (paletteOpen) { setPaletteOpen(false); return true; }
       if (sel.detailOpen) { sel.closeDetail(); return true; }
@@ -96,14 +98,26 @@ export function Shell() {
   const syncState = store.connection === 'offline' ? 'offline' : 'idle';
 
   const paletteGroups = useMemo(() => {
-    const nav: CommandItem[] = [...NAV, ...NAV_LOWER].map((n) => ({ label: n.label, icon: n.icon, kbd: ({ today: 'g t', feed: 'g f', calendar: 'g c' } as Record<string, string>)[n.route], onRun: () => goAndFocus(n.route) }));
+    const nav: CommandItem[] = [...NAV, ...NAV_LOWER].map((n) => ({ label: n.label, icon: n.icon, kbd: ({ today: 'g t', feed: 'g f', calendar: 'g c', saved: 'g s' } as Record<string, string>)[n.route], onRun: () => goAndFocus(n.route) }));
     const actions: CommandItem[] = [
+      { label: 'Switch to light theme', icon: 'sun', onRun: () => setPref('light') },
+      { label: 'Switch to dark theme', icon: 'moon', onRun: () => setPref('dark') },
+      { label: 'Use system theme', icon: 'monitor', onRun: () => setPref('system') },
+      { label: collapsed ? 'Show sidebar' : 'Hide sidebar', icon: 'chevron-left', kbd: '⌘\\', onRun: () => setOverride(!collapsed) },
+      { label: 'Keyboard shortcuts', icon: 'command', kbd: '?', onRun: () => setShortcutsOpen(true) },
       { label: 'Pair new browser', icon: 'plug', onRun: () => goAndFocus('sources') },
       { label: 'Show onboarding', icon: 'info', onRun: () => { setRoute('onboarding'); requestAnimationFrame(() => mainRef.current?.focus()); } },
     ];
+    if (selected) {
+      actions.push(
+        { label: `Save "${(selected.title ?? selected.summary).slice(0, 40)}"`, icon: 'bookmark', kbd: 's', onRun: () => act.save(selected) },
+        { label: `Dismiss "${(selected.title ?? selected.summary).slice(0, 40)}"`, icon: 'x', kbd: 'd', onRun: () => act.dismiss(selected) },
+        { label: `Mark done "${(selected.title ?? selected.summary).slice(0, 40)}"`, icon: 'check', kbd: 'e', onRun: () => act.done(selected) },
+      );
+    }
     const posts: CommandItem[] = all.slice(0, 20).map((p) => ({ label: p.title ?? `${p.author}: ${p.summary.slice(0, 60)}`, source: p.source, hint: p.author, onRun: () => { go('feed'); sel.select(p.id, true); } }));
     return [{ label: 'Go to', items: nav }, { label: 'Actions', items: actions }, { label: 'Posts', items: posts }];
-  }, [all]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [all, selected, collapsed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (route === 'onboarding') {
     return (
@@ -167,8 +181,52 @@ export function Shell() {
         </main>
       </div>
       {paletteOpen ? <div className="ow-backdrop ow-backdrop--palette" onMouseDown={(e) => { if (e.target === e.currentTarget) setPaletteOpen(false); }}><CommandPalette groups={paletteGroups} onClose={() => setPaletteOpen(false)} /></div> : null}
+      {shortcutsOpen ? <ShortcutsDialog onClose={() => setShortcutsOpen(false)} /> : null}
       <Toasts />
     </div>
+  );
+}
+
+const SHORTCUT_SECTIONS: { section: string; rows: { keys: string[]; label: string }[] }[] = [
+  { section: 'Posts', rows: [
+    { keys: ['j', 'k'], label: 'Next / previous post' },
+    { keys: ['Enter'], label: 'Open the post' },
+    { keys: ['o'], label: 'Open the original' },
+    { keys: ['s'], label: 'Save' },
+    { keys: ['d'], label: 'Dismiss or restore' },
+    { keys: ['e'], label: 'Mark done' },
+  ]},
+  { section: 'Navigate', rows: [
+    { keys: ['g', 't'], label: 'Today' },
+    { keys: ['g', 'f'], label: 'Feed' },
+    { keys: ['g', 'c'], label: 'Calendar' },
+    { keys: ['g', 's'], label: 'Saved' },
+  ]},
+  { section: 'General', rows: [
+    { keys: ['⌘K'], label: 'Command palette' },
+    { keys: ['⌘\\'], label: 'Toggle the sidebar' },
+    { keys: ['?'], label: 'Keyboard shortcuts' },
+    { keys: ['Esc'], label: 'Close' },
+  ]},
+];
+
+function ShortcutsDialog({ onClose }: { onClose: () => void }) {
+  return (
+    <Dialog title="Keyboard shortcuts" size="sm" description="Use Cmd on macOS and Ctrl on Windows and Linux. Single keys are inactive while typing in a field." onClose={onClose}>
+      <div className="shortcuts">
+        {SHORTCUT_SECTIONS.map((s) => (
+          <div key={s.section} className="shortcuts__section">
+            <div className="overline">{s.section}</div>
+            {s.rows.map((r) => (
+              <div key={r.label} className="shortcuts__row">
+                <span className="shortcuts__label">{r.label}</span>
+                <span className="shortcuts__keys">{r.keys.map((k) => <Kbd key={k}>{k}</Kbd>)}</span>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </Dialog>
   );
 }
 
