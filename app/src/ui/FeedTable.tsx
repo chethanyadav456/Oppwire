@@ -5,14 +5,33 @@ import { PriorityBars } from './PriorityBars';
 import { SourceGlyph } from './SourceGlyph';
 import type { FeedTableProps } from './types';
 
-export function FeedTable({ rows, selectedIndex, onSelect, density }: FeedTableProps) {
+function SortableTh({ column, label, sortBy, sortDir, onSort, className }: {
+  column: string; label: string; sortBy?: string; sortDir?: 'asc' | 'desc'; onSort?: (column: string) => void; className?: string;
+}) {
+  if (!onSort) return <th className={className}>{label}</th>;
+  const active = sortBy === column;
+  return (
+    <th className={className} aria-sort={active ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}>
+      <button type="button" className={cx('ow-table__sort', active && 'is-active')} onClick={() => onSort(column)}>
+        {label}
+        <span className="ow-table__arrow" aria-hidden="true">{active ? (sortDir === 'asc' ? '↑' : '↓') : '↕'}</span>
+      </button>
+    </th>
+  );
+}
+
+export function FeedTable({ rows, selectedIndex, onSelect, density, sortBy, sortDir, onSort }: FeedTableProps) {
+  const head = { sortBy, sortDir, onSort };
   return (
     <table className={cx('ow-table', density === 'comfortable' && 'ow-table--comfy')} aria-label="Posts">
       <thead>
         <tr>
           <th className="ow-table__src"><span className="ow-sr">Source</span></th>
-          <th>Post</th><th>Category</th><th>Priority</th><th>Deadline</th>
-          <th className="ow-table__num">Seen</th>
+          <th>Post</th>
+          <SortableTh column="category" label="Category" {...head} />
+          <SortableTh column="priority" label="Priority" {...head} />
+          <SortableTh column="deadline" label="Deadline" {...head} />
+          <SortableTh column="seen" label="Seen" className="ow-table__num" {...head} />
         </tr>
       </thead>
       <tbody>

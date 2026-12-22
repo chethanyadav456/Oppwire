@@ -14,7 +14,7 @@ export function cardProps(p: Post, f: PostFlags = {/* empty */}): Omit<PostCardP
 
 export function feedRow(p: Post, f: PostFlags = {/* empty */}): FeedRow {
   const d = left(p);
-  return { id: p.id, source: p.source, author: p.author, summary: p.summary, category: p.category, priority: p.priority, daysLeft: d?.daysLeft, hoursLeft: d?.hoursLeft, minutesLeft: d?.minutesLeft, deadlineVerb: p.deadlineVerb, seenAgo: relAgo(p.seenAt), isNew: !f.seen };
+  return { id: p.id, source: p.source, author: p.author, summary: p.summary, category: p.category, priority: p.priority, daysLeft: d?.daysLeft, hoursLeft: d?.hoursLeft, minutesLeft: d?.minutesLeft, deadlineVerb: p.deadlineVerb, seenAgo: relAgo(p.seenAt), isNew: !f.seen, dismissed: !!f.dismissed };
 }
 
 export function detailPost(p: Post, f: PostFlags = {/* empty */}): DetailPost {

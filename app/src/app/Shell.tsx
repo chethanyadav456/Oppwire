@@ -49,12 +49,12 @@ export function Shell() {
 
   const { theme } = useTheme();
   const store = useStore();
-  const { all, open } = useVisiblePosts();
+  const { all, open, dismissed } = useVisiblePosts();
   const sel = useSelection();
   const act = usePostActions();
   const update = useUpdate();
   useNotifications();
-  const selected = all.find((p) => p.id === sel.selectedId) ?? null;
+  const selected = all.find((p) => p.id === sel.selectedId) ?? dismissed.find((p) => p.id === sel.selectedId) ?? null;
 
   const go = (r: Route) => { sel.select(null); sel.closeDetail(); setRoute(r); };
   const goAndFocus = (r: Route) => { go(r); requestAnimationFrame(() => mainRef.current?.focus()); };
@@ -69,7 +69,8 @@ export function Shell() {
   }, [sel.detailOpen, selected]);
 
   useKeymap({
-    move: sel.move, open: sel.openSelected, save: () => selected && act.save(selected), dismiss: () => selected && act.dismiss(selected),
+    move: sel.move, open: sel.openSelected, save: () => selected && act.save(selected),
+    dismiss: () => selected && (store.flags[selected.id]?.dismissed ? act.restore(selected) : act.dismiss(selected)),
     done: () => selected && act.done(selected), openOriginal: () => selected && act.open(selected),
     palette: () => setPaletteOpen((o) => !o), goto: goAndFocus, toggleSidebar: () => setOverride(!collapsed),
     escape: () => {
