@@ -1,13 +1,27 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useStore } from '../data/store';
 import { NOTIFY_DEFAULTS, type NotifySettings } from '../app/useNotifications';
 import { getSetting, setSetting } from '../lib/settings';
 import { INTEREST_LIMIT, interestTotal, matchesRule } from '../lib/rank';
+import { downloadText } from '../lib/export';
+import { parsePrefsBackup, prefsBackupToJSON } from '../lib/prefsBackup';
 import { useTheme, type ThemePref } from '../lib/theme';
 import { BoostRule, Button, ChipInput, Dialog, EmptyState, RadioGroup, Select, Slider, Switch, TextField } from '../ui';
 
 export function Preferences() {
-  const { prefs, setPrefs, rules, setRules, posts, mode } = useStore();
+  const { prefs, setPrefs, rules, setRules, posts, mode, toast } = useStore();
+  const filePick = useRef<HTMLInputElement>(null);
+  const exportBackup = () => {
+    downloadText(`oppwire-preferences-${new Date().toISOString().slice(0, 10)}.json`, prefsBackupToJSON(prefs, rules), 'application/json');
+  };
+  const importBackup = async (file: File | undefined) => {
+    if (!file) return;
+    const parsed = parsePrefsBackup(await file.text());
+    if (!parsed.ok) { toast({ title: 'Import failed', body: parsed.error, tone: 'error' }); return; }
+    setPrefs(parsed.prefs);
+    setRules(parsed.rules);
+    toast({ title: 'Preferences imported', body: `${parsed.rules.length} boost rules restored.`, tone: 'ok' });
+  };
   const { pref, setPref } = useTheme();
   const [adding, setAdding] = useState(false);
   const [notify, setNotify] = useState<NotifySettings>(() => ({ ...NOTIFY_DEFAULTS, ...getSetting('notify', NOTIFY_DEFAULTS) }));
@@ -50,6 +64,19 @@ export function Preferences() {
           </div>
         ) : <EmptyState icon="sliders-horizontal" title="No boost rules">Rules raise or lower a post's priority when its text matches.</EmptyState>}
         <p className="body-sm screen__sub">{`Rules change priority right away. Keywords, topics, locations and roles guide the classifier for new posts (first ${INTEREST_LIMIT} combined).`}</p>
+      </section>
+
+      <section className="section" aria-label="Backup">
+        <h2 className="overline">Backup</h2>
+        <div className="panel panel--pad form">
+          <p className="body-sm">Preferences and boost rules stay on this machine. Export them to move to a new one, or import a backup you made before.</p>
+          <div className="rowflex">
+            <Button variant="secondary" size="sm" icon="download" onClick={exportBackup}>Export JSON</Button>
+            <Button variant="secondary" size="sm" icon="plus" onClick={() => filePick.current?.click()}>Import JSON</Button>
+            <input ref={filePick} type="file" accept="application/json,.json" className="ow-sr" tabIndex={-1} aria-label="Import a preferences backup"
+              onChange={(e) => { void importBackup(e.target.files?.[0]); e.target.value = ''; }} />
+          </div>
+        </div>
       </section>
 
       <section className="section" aria-label="Notifications">

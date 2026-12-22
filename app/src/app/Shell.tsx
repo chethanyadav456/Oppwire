@@ -3,6 +3,7 @@ import * as backend from '../data/backend';
 import { useStore } from '../data/store';
 import { detailPost } from '../data/view';
 import { relAgo } from '../lib/time';
+import { downloadText, postsToCSV, postsToICS, postsToJSON, postsToMarkdown } from '../lib/export';
 import { getSetting, setSetting } from '../lib/settings';
 import { shouldResumeOnBlur } from '../lib/toastQueue';
 import { useMedia } from '../lib/useMedia';
@@ -35,6 +36,7 @@ const NAV_LOWER: typeof NAV = [
   { route: 'sources', label: 'Sources & Sync', icon: 'refresh-cw' }, { route: 'ai', label: 'AI Settings', icon: 'cpu' }, { route: 'prefs', label: 'Preferences', icon: 'sliders-horizontal' },
 ];
 const WIDE = '(min-width: 1360px)';
+const stamp = () => new Date().toISOString().slice(0, 10);
 
 export function Shell() {
   const [route, setRoute] = useState<Route>(() => (getSetting('onboarded', false) ? 'today' : 'onboarding'));
@@ -105,6 +107,10 @@ export function Shell() {
       { label: 'Use system theme', icon: 'monitor', onRun: () => setPref('system') },
       { label: collapsed ? 'Show sidebar' : 'Hide sidebar', icon: 'chevron-left', kbd: '⌘\\', onRun: () => setOverride(!collapsed) },
       { label: 'Keyboard shortcuts', icon: 'command', kbd: '?', onRun: () => setShortcutsOpen(true) },
+      { label: 'Export posts as Markdown', icon: 'download', onRun: () => downloadText(`oppwire-posts-${stamp()}.md`, postsToMarkdown(all), 'text/markdown') },
+      { label: 'Export posts as CSV', icon: 'download', onRun: () => downloadText(`oppwire-posts-${stamp()}.csv`, postsToCSV(all), 'text/csv') },
+      { label: 'Export posts as JSON', icon: 'download', onRun: () => downloadText(`oppwire-posts-${stamp()}.json`, postsToJSON(all), 'application/json') },
+      { label: 'Export deadlines as .ics', icon: 'calendar', onRun: () => downloadText(`oppwire-deadlines-${stamp()}.ics`, postsToICS(all), 'text/calendar') },
       { label: 'Pair new browser', icon: 'plug', onRun: () => goAndFocus('sources') },
       { label: 'Show onboarding', icon: 'info', onRun: () => { setRoute('onboarding'); requestAnimationFrame(() => mainRef.current?.focus()); } },
     ];
