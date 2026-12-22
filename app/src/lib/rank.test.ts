@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { BoostRule, Post } from '../data/types';
-import { applyRules, interestsFrom, matchesRule } from './rank.ts';
+import { applyRules, INTEREST_LIMIT, interestsFrom, interestTotal, matchesRule } from './rank.ts';
 
 const now = Date.parse('2026-12-13T12:00:00Z');
 const post: Post = {
@@ -45,10 +45,13 @@ test('applyRules leaves an unmatched post untouched and tolerates no classifier'
   assert.equal(applyRules({ ...post, classifier: null }, [rule('interns', 1)], now).priority, 4);
 });
 
-test('interestsFrom merges the four lists, drops blanks and duplicates, keywords first, max 20', () => {
+test('interestsFrom merges the four lists, drops blanks and duplicates, keywords first, capped at the limit', () => {
   const base = { keywords: ['grant', 'Rust'], topics: ['rust', ' '], locations: ['Remote'], roleTypes: ['Intern'], blockedAuthors: [], blockedKeywords: [] };
   assert.deepEqual(interestsFrom(base), ['grant', 'Rust', 'Remote', 'Intern']);
-  assert.equal(interestsFrom({ ...base, topics: Array.from({ length: 30 }, (_, i) => `t${i}`) }).length, 20);
+  assert.equal(interestsFrom({ ...base, topics: Array.from({ length: 30 }, (_, i) => `t${i}`) }).length, 34);
+  const over = { ...base, topics: Array.from({ length: INTEREST_LIMIT + 10 }, (_, i) => `t${i}`) };
+  assert.equal(interestsFrom(over).length, INTEREST_LIMIT);
+  assert.equal(interestTotal(over), INTEREST_LIMIT + 14);
 });
 
 test('boost rules search the text read from videos', () => {

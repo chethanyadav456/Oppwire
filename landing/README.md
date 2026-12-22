@@ -13,15 +13,11 @@ npm run preview
 
 ## Before you publish
 
-The copy describes the finished, open-source v1. None of this is true in the repo today, so do it first:
+The copy describes the released v1: the repository is public, releases ship the download links the docs reference, media transcription and OCR, the classifier and in-app alerts are in `backend/`, and private vulnerability reporting is on. What is still worth doing before promoting a new release:
 
-- [ ] Make the GitHub repository public (until then the repo, download and licence links 404, and the stars badge shows an error)
-- [ ] Publish a GitHub Release (the docs and app link to its `oppwire-extension.zip`)
-- [ ] Turn on private vulnerability reporting (Settings, Code security); `SECURITY.md` depends on it
 - [ ] Re-read the docs (`src/pages/docs/`) against the released app
-- [ ] Ship what the page claims: media transcription and OCR, the in-house classifier and prioritisation, in-app alerts
-- [ ] Set `WAITLIST_ACTION` (the form currently says the waitlist is not open)
 - [ ] Re-check the FAQ answers on operating systems and unsigned builds
+- [ ] Cut a fresh GitHub Release so the `latest` download links point at current builds
 
 ## Where to change things
 

@@ -29,10 +29,24 @@ npm run dev
 
 ```sh
 cd backend && uv run pytest
-cd app && npm test
+cd app && npm run typecheck && npm test && npm run build
 cd extension && npm test
+cd landing && npm run build && npm test
 ```
+
+## Helper scripts
+
+| Script | What it does |
+| --- | --- |
+| `extension/scripts/capture-fixture.js` | Paste into a page's DevTools console to save a scrubbed HTML fixture for extractor tests |
+| `extension/scripts/gen-extension-key.mjs` | Generates the extension key used for a stable id in local builds |
+| `backend/scripts/eval_classifier.py` | Checks the local model trained on seed posts still beats the keyword rules |
+| `backend/scripts/smoke_sidecar.py` | Exercises the sidecar the desktop app embeds |
+
+## Configuration
+
+The backend keeps its state in a data directory (`~/.oppwire` by default, override with `OPPWIRE_DATA_DIR`). The port and extension id live in `<data_dir>/config.json`; `OPPWIRE_PORT` and `OPPWIRE_EXTENSION_ID` environment variables override them. AI provider keys never land there: they stay in the OS keyring.
 
 ## Contribute
 
-Read [CONTRIBUTING.md](https://github.com/chethanyadav456/oppwire/blob/main/CONTRIBUTING.md) first. A broken site extractor, under `extension/extractors/`, is a good first fix.
+Read [CONTRIBUTING.md](https://github.com/chethanyadav456/oppwire/blob/main/CONTRIBUTING.md) first. A broken site extractor, under `extension/extractors/`, is a good first fix. There is a backend overview in [backend/README.md](https://github.com/chethanyadav456/oppwire/blob/main/backend/README.md).

@@ -53,11 +53,22 @@ export function applyRules(p: Post, rules: BoostRule[], now = Date.now()): Post 
   return { ...p, priority, classifier: p.classifier && { ...p.classifier, boosts } };
 }
 
-// shortcut: the backend accepts 20 interests, so later entries are dropped. Raise UserPrefs max_length if users hit it.
-export function interestsFrom(prefs: Preferences): string[] {
+/** The classifier accepts this many interests (UserPrefs max_length); later entries are dropped. */
+export const INTEREST_LIMIT = 50;
+
+function mergedInterests(prefs: Preferences): string[] {
   const seen = new Map<string, string>();
   for (const s of [...prefs.keywords, ...prefs.topics, ...prefs.locations, ...prefs.roleTypes]) {
     if (s.trim() && !seen.has(lower(s))) seen.set(lower(s), s.trim());
   }
-  return [...seen.values()].slice(0, 20);
+  return [...seen.values()];
+}
+
+export function interestsFrom(prefs: Preferences): string[] {
+  return mergedInterests(prefs).slice(0, INTEREST_LIMIT);
+}
+
+/** How many distinct interests the user listed, before the classifier cap drops any. */
+export function interestTotal(prefs: Preferences): number {
+  return mergedInterests(prefs).length;
 }

@@ -61,8 +61,8 @@ class MissingStructuredOutput(SchemaError):
 
 
 class UserPrefs(BaseModel):
-    interests: list[str] = Field(default_factory=list, max_length=20)
-    avoid: list[str] = Field(default_factory=list, max_length=20)
+    interests: list[str] = Field(default_factory=list, max_length=50)
+    avoid: list[str] = Field(default_factory=list, max_length=50)
 
 
 class PostView(BaseModel):

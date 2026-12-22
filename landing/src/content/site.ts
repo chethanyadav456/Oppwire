@@ -168,7 +168,7 @@ export const alerts = {
 export const app = {
   label: 'The Oppwire desktop app showing three ranked alerts from sample data',
   windowTitle: 'Oppwire',
-  nav: ['Today', 'Feed', 'Calendar', 'Sources', 'AI settings', 'Preferences'],
+  nav: ['Today', 'Feed', 'Calendar', 'Saved', 'Sources', 'AI settings', 'Preferences'],
   heading: 'Today',
   status: 'All sources synced',
   hidden: '142 low-priority posts hidden',
