@@ -12,10 +12,16 @@ export function PostCard(p: PostCardProps) {
   const state = p.state ?? 'default';
   if (state === 'dismissed') {
     return (
-      <div className="ow-card ow-card--dismissed">
+      <div
+        className="ow-card ow-card--dismissed"
+        tabIndex={0}
+        data-selected={p.isSelected ? 'true' : undefined}
+        onClick={p.onSelect}
+        onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); p.onSelect?.(); } }}
+      >
         <SourceGlyph source={p.source} />
         <span className="ow-card__dismissed-text">{p.author} · Dismissed</span>
-        <Button variant="ghost" size="sm" onClick={p.onUndo}>Undo</Button>
+        <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); p.onUndo?.(); }}>Undo</Button>
       </div>
     );
   }

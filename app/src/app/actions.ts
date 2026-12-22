@@ -24,6 +24,7 @@ export function usePostActions() {
       toast({ title: 'Post dismissed', undo: () => setFlag(p.id, { dismissed: false }) });
     },
     done: (p: Post) => { setFlag(p.id, { done: true }); if (selectedId === p.id) closeDetail(); toast({ title: 'Marked done', tone: 'ok', undo: () => setFlag(p.id, { done: false }) }); },
+    restore: (p: Post) => { setFlag(p.id, { dismissed: false }); toast({ title: 'Post restored', tone: 'ok' }); },
     open: (p: Post) => { setFlag(p.id, { seen: true }); void openOriginal(p.url); },
   };
 }

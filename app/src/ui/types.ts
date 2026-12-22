@@ -27,6 +27,8 @@ export interface PostCardProps {
   priority: 1 | 2 | 3 | 4 | 5; daysLeft?: number; hoursLeft?: number; minutesLeft?: number; deadlineVerb?: 'Closes' | 'Starts';
   tags?: string[]; isNew?: boolean; isSaved?: boolean; isCompact?: boolean;
   state?: 'default' | 'hover' | 'selected' | 'dismissed';
+  /** App addition: marks the row for the keyboard-selection focus in its dismissed state. */
+  isSelected?: boolean;
   onSelect?: () => void; onOpen?: () => void; onSave?: () => void; onDismiss?: () => void; onDone?: () => void; onUndo?: () => void;
 }
 export interface StatusPillProps { status: 'ok' | 'degraded' | 'broken' | 'offline' | 'syncing' | 'idle'; children?: ReactNode; }
@@ -55,7 +57,11 @@ export interface SelectOption { value: string; label: string; meta?: string | nu
 export interface SelectProps { label: string; options: SelectOption[]; isMultiple?: boolean; selected?: string[]; defaultSelected?: string[]; onChange?: (v: string[]) => void; valueLabel?: string; icon?: IconName; isDefaultOpen?: boolean; }
 export interface FilterChipProps { children: ReactNode; icon?: IconName; isPressed?: boolean; isDefaultPressed?: boolean; onChange?: (on: boolean) => void; }
 export interface FeedRow { id?: string; source: Source; author: string; summary: string; category: Category; priority: 1 | 2 | 3 | 4 | 5; daysLeft?: number; hoursLeft?: number; minutesLeft?: number; deadlineVerb?: 'Closes' | 'Starts'; seenAgo: string; isNew?: boolean; dismissed?: boolean; }
-export interface FeedTableProps { rows: FeedRow[]; selectedIndex?: number; onSelect?: (i: number) => void; density?: 'dense' | 'comfortable'; }
+export interface FeedTableProps {
+  rows: FeedRow[]; selectedIndex?: number; onSelect?: (i: number) => void; density?: 'dense' | 'comfortable';
+  /** App addition: the sorted column, its direction and the click handler that make headers sortable. */
+  sortBy?: string; sortDir?: 'asc' | 'desc'; onSort?: (column: string) => void;
+}
 export interface TooltipProps { content: ReactNode; kbd?: string; side?: 'top' | 'bottom'; isOpen?: boolean; children: ReactNode; }
 export interface SliderProps { label: string; min?: number; max?: number; step?: number; value?: number; defaultValue?: number; onChange?: (v: number) => void; format?: (v: number) => string; hint?: string; isDisabled?: boolean; }
 export interface CalendarEvent { title: string; category: Category; time?: string; }
