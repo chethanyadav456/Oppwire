@@ -1,5 +1,6 @@
 import { Button } from './Button';
 import { CategoryChip } from './CategoryChip';
+import { Checkbox } from './Checkbox';
 import { cx } from './cx';
 import { DeadlineChip } from './DeadlineChip';
 import { PriorityBars } from './PriorityBars';
@@ -19,6 +20,7 @@ export function PostCard(p: PostCardProps) {
         onClick={p.onSelect}
         onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); p.onSelect?.(); } }}
       >
+        {p.onCheck ? <Checkbox ariaLabel={`Select post by ${p.author}`} isChecked={p.isChecked} onChange={p.onCheck} /> : null}
         <SourceGlyph source={p.source} />
         <span className="ow-card__dismissed-text">{p.author} · Dismissed</span>
         <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); p.onUndo?.(); }}>Undo</Button>
@@ -42,6 +44,7 @@ export function PostCard(p: PostCardProps) {
       onKeyDown={onKeyDown}
     >
       <div className="ow-card__head">
+        {p.onCheck ? <Checkbox ariaLabel={`Select post by ${p.author}`} isChecked={p.isChecked} onChange={p.onCheck} /> : null}
         {p.isNew ? <><span className="ow-card__new" aria-hidden="true" /><span className="ow-sr">New</span></> : null}
         <SourceGlyph source={p.source} />
         <span className="ow-card__author">{p.author}</span>

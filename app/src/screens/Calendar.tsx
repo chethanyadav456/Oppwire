@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../data/store';
-import type { Post } from '../data/types';
+import type { Category, Post } from '../data/types';
 import { clockTime, until } from '../lib/time';
 import { downloadText, postsToICS } from '../lib/export';
 import { getSetting, setSetting } from '../lib/settings';
-import { AgendaRow, Button, CalendarCell, EmptyState, SegmentedControl, Tooltip } from '../ui';
+import { AgendaRow, Button, CalendarCell, EmptyState, FilterChip, SegmentedControl, Tooltip } from '../ui';
 import { useVisiblePosts } from '../app/hooks';
 import { useListIds, useSelection } from '../app/selection';
 
@@ -12,6 +12,7 @@ const MONTH = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' 
 const DAYLONG = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 const CELL_DATE = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const CATEGORIES: Category[] = ['opportunity', 'event', 'concept', 'news', 'noise'];
 const key = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 
 export function Calendar() {
@@ -22,10 +23,12 @@ export function Calendar() {
   const [month, setMonth] = useState(() => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), 1); });
   const [focusedDate, setFocusedDate] = useState<Date>(() => new Date());
   const [expandedDay, setExpandedDay] = useState<string | null>(null);
+  const [cat, setCat] = useState<Category[]>([]);
+  const [includePast, setIncludePast] = useState(false);
   const cellRefs = useRef(new Map<string, HTMLDivElement>());
   const shouldFocusCell = useRef(false);
 
-  const dated = useMemo(() => all.filter((p) => p.deadline).sort((a, b) => Date.parse(a.deadline!) - Date.parse(b.deadline!)), [all]);
+  const dated = useMemo(() => all.filter((p) => p.deadline && (!cat.length || cat.includes(p.category))).sort((a, b) => Date.parse(a.deadline!) - Date.parse(b.deadline!)), [all, cat]);
   const byDay = useMemo(() => {
     const m = new Map<string, Post[]>();
     for (const p of dated) { const k = key(new Date(p.deadline!)); m.set(k, [...(m.get(k) ?? []), p]); }
@@ -48,7 +51,7 @@ export function Calendar() {
     cellRefs.current.get(activeKey)?.focus();
   }, [activeKey, month]);
 
-  const agenda = dated.filter((p) => (until(p.deadline)?.daysLeft ?? -1) >= 0 || key(new Date(p.deadline!)) === todayKey);
+  const agenda = dated.filter((p) => includePast || (until(p.deadline)?.daysLeft ?? -1) >= 0 || key(new Date(p.deadline!)) === todayKey);
   const days = useMemo(() => {
     const m = new Map<string, { label: string; posts: Post[] }>();
     for (const p of agenda) { const d = new Date(p.deadline!); const k = key(d); const g = m.get(k) ?? { label: DAYLONG.format(d), posts: [] }; g.posts.push(p); m.set(k, g); }
@@ -115,6 +118,12 @@ export function Calendar() {
         ) : null}
         <SegmentedControl label="Calendar view" size="sm" value={view} onChange={(v) => { setView(v); setSetting('view.calendar', v); }} options={[{ value: 'month', label: 'Month' }, { value: 'agenda', label: 'Agenda' }]} />
       </div>
+      <div className="rowflex" role="group" aria-label="Calendar filters">
+        {CATEGORIES.map((c) => (
+          <FilterChip key={c} isPressed={cat.includes(c)} onChange={(on) => setCat((cur) => (on ? [...cur, c] : cur.filter((x) => x !== c)))}>{c[0].toUpperCase() + c.slice(1)}</FilterChip>
+        ))}
+        {view === 'agenda' ? <FilterChip icon="clock" isPressed={includePast} onChange={setIncludePast}>Include past</FilterChip> : null}
+      </div>
       {!dated.length ? (
         <EmptyState icon="calendar" title="No dates yet">Posts with a deadline or start time show up here.</EmptyState>
       ) : view === 'month' ? (
@@ -156,6 +165,7 @@ export function Calendar() {
                       isExpanded={expandedDay === k}
                       onSelectEvent={(idx) => posts[idx] && pick(posts[idx], d)}
                       onExpand={() => setExpandedDay(k)}
+                      onCollapse={() => setExpandedDay(null)}
                       events={posts.map((p) => ({ title: p.title ?? p.author, category: p.category, time: clockTime(p.deadline!) }))}
                     />
                   </div>

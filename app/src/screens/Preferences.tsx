@@ -2,7 +2,8 @@ import { useRef, useState } from 'react';
 import { useStore } from '../data/store';
 import { NOTIFY_DEFAULTS, type NotifySettings } from '../app/useNotifications';
 import { getSetting, setSetting } from '../lib/settings';
-import { INTEREST_LIMIT, interestTotal, matchesRule } from '../lib/rank';
+import { composeCondition, INTEREST_LIMIT, interestTotal, matchesRule, parseCondition, validateCondition, type Clause } from '../lib/rank';
+import type { BoostRule as BoostRuleType } from '../data/types';
 import { downloadText } from '../lib/export';
 import { parsePrefsBackup, prefsBackupToJSON } from '../lib/prefsBackup';
 import { useTheme, type ThemePref } from '../lib/theme';
@@ -24,6 +25,7 @@ export function Preferences() {
   };
   const { pref, setPref } = useTheme();
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<BoostRuleType | null>(null);
   const [notify, setNotify] = useState<NotifySettings>(() => ({ ...NOTIFY_DEFAULTS, ...getSetting('notify', NOTIFY_DEFAULTS) }));
   const setN = (n: Partial<NotifySettings>) => { const next = { ...notify, ...n }; setNotify(next); setSetting('notify', next); };
   const week = posts.filter((p) => Date.now() - Date.parse(p.seenAt) < 7 * 86_400_000);
@@ -59,7 +61,7 @@ export function Preferences() {
           <div className="panel">
             {rules.map((r) => (
               <BoostRule key={r.id} condition={r.condition} boost={r.boost} matches={mode === 'live' ? week.filter((p) => matchesRule(p, r.condition)).length : r.matches} isDisabled={r.disabled}
-                onToggle={(on) => setRules(rules.map((x) => (x.id === r.id ? { ...x, disabled: !on } : x)))} onDelete={() => setRules(rules.filter((x) => x.id !== r.id))} />
+                onToggle={(on) => setRules(rules.map((x) => (x.id === r.id ? { ...x, disabled: !on } : x)))} onEdit={() => setEditing(r)} onDelete={() => setRules(rules.filter((x) => x.id !== r.id))} />
             ))}
           </div>
         ) : <EmptyState icon="sliders-horizontal" title="No boost rules">Rules raise or lower a post's priority when its text matches.</EmptyState>}
@@ -94,24 +96,66 @@ export function Preferences() {
         <RadioGroup label="Theme" value={pref} onChange={(v) => setPref(v as ThemePref)} options={[
           { value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }, { value: 'system', label: 'System', hint: 'Follows your operating system.' }]} />
       </section>
-      {adding ? <AddRule onClose={() => setAdding(false)} onAdd={(r) => { setRules([...rules, r]); setAdding(false); }} /> : null}
+      {adding ? <RuleEditor onClose={() => setAdding(false)} onSave={(r) => { setRules([...rules, r]); setAdding(false); }} /> : null}
+      {editing ? <RuleEditor existing={editing} onClose={() => setEditing(null)} onSave={(r) => { setRules(rules.map((x) => (x.id === r.id ? r : x))); setEditing(null); }} /> : null}
     </div>
   );
 }
 
-function AddRule({ onClose, onAdd }: { onClose: () => void; onAdd: (r: { id: string; condition: string; boost: number; matches: number; disabled: boolean }) => void }) {
-  const [condition, setCondition] = useState('');
-  const [boost, setBoost] = useState(1);
-  const valid = condition.trim().length > 0;
-  const submit = () => {
-    if (!valid) return;
-    onAdd({ id: `r${Date.now()}`, condition: condition.trim(), boost, matches: 0, disabled: false });
+const FIELDS: { value: Clause['field']; label: string }[] = [
+  { value: 'phrase', label: 'Phrase' }, { value: 'location', label: 'Location' }, { value: 'category', label: 'Category' },
+  { value: 'author', label: 'Author' }, { value: 'source', label: 'Source' }, { value: 'deadline', label: 'Deadline' },
+];
+const CATEGORY_OPTIONS = ['opportunity', 'event', 'concept', 'news', 'noise'].map((c) => ({ value: c, label: c[0].toUpperCase() + c.slice(1) }));
+const SOURCE_NAMES: Record<string, string> = { linkedin: 'LinkedIn', x: 'X', instagram: 'Instagram', youtube: 'YouTube' };
+const SOURCE_OPTIONS = ['linkedin', 'x', 'instagram', 'youtube'].map((s) => ({ value: s, label: SOURCE_NAMES[s] }));
+
+function ClauseValue({ clause, onChange }: { clause: Clause; onChange: (value: string) => void }) {
+  if (clause.field === 'category') return <Select label="Value" selected={[clause.value]} onChange={(v) => onChange(v[0])} options={CATEGORY_OPTIONS} />;
+  if (clause.field === 'source') return <Select label="Value" selected={[clause.value]} onChange={(v) => onChange(v[0])} options={SOURCE_OPTIONS} />;
+  if (clause.field === 'deadline') return <TextField label="Within days" inputMode="numeric" value={clause.value} onChange={(e) => onChange(e.target.value.replace(/\D/g, ''))} placeholder="7" />;
+  return <TextField label="Value" value={clause.value} onChange={(e) => onChange(e.target.value)} placeholder={clause.field === 'phrase' ? 'rust' : clause.field === 'location' ? 'Hyderabad' : 'growth.daily'} />;
+}
+
+function RuleEditor({ onClose, onSave, existing }: { onClose: () => void; onSave: (r: BoostRuleType) => void; existing?: BoostRuleType }) {
+  const [condition, setCondition] = useState(existing?.condition ?? '');
+  const [boost, setBoost] = useState(existing?.boost ?? 1);
+  const [clauses, setClauses] = useState<Clause[]>(() => parseCondition(existing?.condition ?? '') ?? []);
+  const error = condition.trim() ? validateCondition(condition) : 'The condition is empty.';
+  const formId = existing ? 'edit-rule-form' : 'add-rule-form';
+
+  const updateClauses = (next: Clause[]) => { setClauses(next); setCondition(composeCondition(next)); };
+  const setClause = (i: number, patch: Partial<Clause>) => {
+    const merged = { ...clauses[i], ...patch };
+    if (patch.field) {
+      if (patch.field === 'category' && !CATEGORY_OPTIONS.some((o) => o.value === merged.value)) merged.value = 'opportunity';
+      else if (patch.field === 'source' && !SOURCE_OPTIONS.some((o) => o.value === merged.value)) merged.value = 'linkedin';
+      else if (patch.field === 'deadline' && !/^\d+$/.test(merged.value)) merged.value = '7';
+    }
+    updateClauses(clauses.map((c, j) => (j === i ? merged : c)));
   };
+  const submit = () => {
+    if (error) return;
+    onSave({ id: existing?.id ?? `r${Date.now()}`, condition: condition.trim(), boost, matches: existing?.matches ?? 0, disabled: existing?.disabled ?? false });
+  };
+
   return (
-    <Dialog size="sm" title="Add boost rule" description="Use a word or phrase, or: author is, category is, source is, location is, deadline < 7 days. Join with 'and'." onClose={onClose}
-      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" form="add-rule-form" variant="primary" disabled={!valid}>Add rule</Button></>}>
-      <form id="add-rule-form" className="form" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-        <TextField label="Condition" placeholder="location is Hyderabad" value={condition} onChange={(e) => setCondition(e.target.value)} />
+    <Dialog size="sm" title={existing ? 'Edit boost rule' : 'Add boost rule'} description="Build clauses below, or edit the condition text directly. The builder replaces the text when used." onClose={onClose}
+      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" form={formId} variant="primary" disabled={!!error}>{existing ? 'Save rule' : 'Add rule'}</Button></>}>
+      <form id={formId} className="form" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        {clauses.map((c, i) => (
+          <div key={i} className="rowflex">
+            {i > 0 ? <span className="body-sm screen__sub">and</span> : null}
+            <Select label="Field" selected={[c.field]} onChange={(v) => setClause(i, { field: v[0] as Clause['field'] })} options={FIELDS} />
+            <ClauseValue clause={c} onChange={(value) => setClause(i, { value })} />
+            <Button variant="ghost" size="sm" isIconOnly icon="x" aria-label="Remove clause" onClick={() => updateClauses(clauses.filter((_, j) => j !== i))} />
+          </div>
+        ))}
+        <div className="rowflex">
+          <Button variant="ghost" size="sm" icon="plus" onClick={() => updateClauses([...clauses, { field: 'phrase', value: '' }])}>Add clause</Button>
+        </div>
+        <TextField label="Condition" placeholder="location is Hyderabad" value={condition} onChange={(e) => setCondition(e.target.value)}
+          error={condition.trim() && error ? error : undefined} hint="Use a word or phrase, or: author is, category is, source is, location is, deadline < 7 days. Join with and." />
         <Slider label="Priority change" min={-3} max={3} value={boost} onChange={setBoost} format={(v) => (v > 0 ? `+${v}` : String(v))} />
       </form>
     </Dialog>

@@ -12,6 +12,7 @@ export function CalendarCell({
   isExpanded: expanded,
   onSelectEvent,
   onExpand,
+  onCollapse,
 }: CalendarCellProps) {
   const visible = expanded ? events : events.slice(0, maxEvents);
   const hiddenCount = expanded ? 0 : Math.max(0, events.length - maxEvents);
@@ -55,6 +56,17 @@ export function CalendarCell({
             {`+${hiddenCount} more`}
           </button>
         ) : <span className="ow-cal__more">{`+${hiddenCount} more`}</span>
+      ) : null}
+      {expanded && onCollapse ? (
+        <button
+          type="button"
+          tabIndex={evTabIndex}
+          className="ow-cal__more"
+          aria-label="Show fewer events"
+          onClick={(ev) => { ev.stopPropagation(); onCollapse(); }}
+        >
+          Show less
+        </button>
       ) : null}
     </div>
   );
