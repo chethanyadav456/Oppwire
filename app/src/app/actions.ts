@@ -4,7 +4,7 @@ import { useStore } from '../data/store';
 import type { Post } from '../data/types';
 import { useSelection } from './selection';
 
-const safeHttp = (u: string | null): string | null => (u && /^https?:\/\//i.test(u) ? u : null);
+export const safeHttp = (u: string | null): string | null => (u && /^https?:\/\//i.test(u) ? u : null);
 
 /** Opens in the default browser through the Tauri opener plugin. Only http(s) URLs: scraped URLs are untrusted. */
 export async function openOriginal(url: string | null) {
