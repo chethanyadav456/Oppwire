@@ -7,6 +7,7 @@ in seconds. Nothing is downloaded while the reader is known to be unavailable.
 from __future__ import annotations
 
 import asyncio
+import base64
 import logging
 import re
 import time
@@ -40,6 +41,12 @@ BATCH = 5
 POLL_SECONDS = 5
 PAUSE_SECONDS = 300
 WAIT_SECONDS = 60
+# A small flat-gray PNG used to tell a vision-incapable model apart from an image it genuinely refused:
+# if even this cannot be read, no image would have been. A 400 for a post image is ambiguous between the two.
+PROBE_PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR42u3PMQ0AAAwDoPpXVlmVsHsJOCB9LgICAgICAgICAgICAgICAgICAgICAgICAgICAg"
+    "ICAgICAgICAgICAgICAgIClwE1q4IsRYcZLAAAAABJRU5ErkJggg==")
+BLIND = "The selected model cannot read images. Pick a vision-capable model in AI settings."
 # Narrower than the classifier's noise list on purpose: skipping here means the image is never looked at.
 _PROMO = re.compile(r"\b(giveaway|follow (me|for)|like and subscribe|use code|% off|promo|sponsored)\b")
 
@@ -70,6 +77,7 @@ class MediaWorker:
         self.waiting = False
         self.deferred: set[str] = set()  # need the provider; left alone while it cannot be asked
         self.retry_at: dict[str, float] = {}  # post id -> when it may be tried again after a failed attempt
+        self.vision: dict[tuple, bool] = {}  # provider key -> can read images, probed once on the first refusal
 
     def status(self) -> dict:
         return {"last_error": self.last_error}
@@ -193,12 +201,37 @@ class MediaWorker:
     async def _ask(self, provider, data: bytes, mime: str, media: MediaSettings) -> str:
         if reason := self._limit(media):
             raise _Wait(reason)
+        key = (type(provider).__name__, getattr(provider, "model", None), getattr(provider, "base", None))
+        if self.vision.get(key) is False:
+            raise _Wait(BLIND)
         self.calls.append(self.clock())
         try:
             return await provider.read_image(data, mime)
         except (RateLimited, NotAuthenticated, NotConfigured, ProviderUnavailable) as e:
             self._pause(str(e), max(getattr(e, "retry_after", None) or 0, PAUSE_SECONDS))
             raise _Wait(str(e)) from None
+        except ProviderError:
+            # A 4xx is ambiguous: the image was refused, or the model cannot read images at all and
+            # rejects every one of them the same way. Probe once per provider configuration to tell them apart.
+            verdict = self.vision.get(key)
+            if verdict is None:
+                verdict = await self._probe(provider)
+                if verdict is not None:  # inconclusive probes are not cached: the next refusal probes again
+                    self.vision[key] = verdict
+            if verdict is False:
+                raise _Wait(BLIND) from None
+            raise
+
+    async def _probe(self, provider) -> bool | None:
+        """One benign read. Only a plain failure proves the model blind; anything transient is inconclusive."""
+        self.calls.append(self.clock())
+        try:
+            await provider.read_image(PROBE_PNG, "image/png")
+        except (RateLimited, NotAuthenticated, NotConfigured, ProviderUnavailable):
+            return None
+        except ProviderError:
+            return False
+        return True
 
     @staticmethod
     def _candidates(db, exclude: set[str]) -> list[Post]:

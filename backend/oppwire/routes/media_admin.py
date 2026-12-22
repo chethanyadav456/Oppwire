@@ -33,4 +33,5 @@ def put_media_settings(body: MediaSettings, request: Request, db: Session = Depe
     request.app.state.video_worker.deferred.clear()
     request.app.state.media_worker.deferred.clear()
     request.app.state.media_worker.retry_at.clear()
+    request.app.state.media_worker.vision.clear()
     return _view(request, db)

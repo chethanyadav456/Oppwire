@@ -45,6 +45,7 @@ def put_llm_settings(body: LLMSettings, request: Request, db: Session = Depends(
     request.app.state.worker.paused_until = 0  # a settings change should take effect now, not after a backoff
     request.app.state.media_worker.paused_until = 0
     request.app.state.media_worker.retry_at.clear()
+    request.app.state.media_worker.vision.clear()  # the new configuration may read images differently
     return _view(request, db)
 
 
@@ -66,6 +67,7 @@ def put_secret(provider: str, body: SecretIn, request: Request):
     media.paused_until = 0
     media.deferred.clear()
     media.retry_at.clear()
+    media.vision.clear()
 
 
 @router.delete("/secrets/{provider}", status_code=204)
