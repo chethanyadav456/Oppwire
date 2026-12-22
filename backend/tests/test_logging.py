@@ -3,6 +3,7 @@ import logging
 import sys
 
 from conftest import make_post, pair_body
+
 from oppwire.logging_setup import JsonFormatter, setup_logging
 
 

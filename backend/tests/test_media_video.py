@@ -4,18 +4,27 @@ import wave
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
+from typing import ClassVar
 
 import pytest
+from conftest import make_post
 from sqlalchemy import select
 
-from conftest import make_post
 from oppwire.llm.base import MAX_POST_CHARS
-from oppwire.media import video
 from oppwire.llm.registry import LLMSettings
 from oppwire.llm.worker import _view, save_settings
+from oppwire.media import video
 from oppwire.media.fetch import MediaError
 from oppwire.media.settings import MediaSettings, save_media_settings
-from oppwire.media.video import LoginRequired, Skip, Unavailable, classify_error, parse_json3, pick_track, post_link
+from oppwire.media.video import (
+    LoginRequired,
+    Skip,
+    Unavailable,
+    classify_error,
+    parse_json3,
+    pick_track,
+    post_link,
+)
 from oppwire.media.video_worker import VideoWorker
 from oppwire.models import Classification, Post
 from oppwire.schemas import post_id
@@ -221,9 +230,10 @@ def test_admin_shows_video_settings_and_tools(client, admin):
 
 
 class FakeYDL:
-    info: dict | None = {}
-    downloads: list = []
-    captions: bytes = b""
+    # ClassVar on purpose: the fixture reseats these per test and instances read them after construction
+    info: ClassVar[dict | None] = {}
+    downloads: ClassVar[list] = []
+    captions: ClassVar[bytes] = b""
 
     def __init__(self, options):
         self.outtmpl = options["outtmpl"]

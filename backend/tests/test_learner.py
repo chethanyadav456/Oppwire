@@ -3,9 +3,9 @@ import zlib
 
 import numpy as np
 import pytest
+from conftest import make_post
 from sqlalchemy import select
 
-from conftest import make_post
 from oppwire.learn.embedder import ModelUnavailable
 from oppwire.learn.learner import Learner
 from oppwire.llm.base import UserPrefs

@@ -39,7 +39,10 @@ struct Info {
 
 #[tauri::command]
 fn backend_info(state: State<'_, Backend>) -> Info {
-    Info { port: state.port, phase: state.phase.lock().unwrap().clone() }
+    Info {
+        port: state.port,
+        phase: state.phase.lock().unwrap().clone(),
+    }
 }
 
 /// Restarts the backend, after an update that stopped it did not go through.
@@ -58,7 +61,9 @@ fn stop_backend(state: State<'_, Backend>) {
 
 /// Closing its stdin asks the backend to leave; the kill is for one that does not.
 fn stop(slot: &Mutex<Option<Child>>) {
-    let Some(mut child) = slot.lock().unwrap().take() else { return };
+    let Some(mut child) = slot.lock().unwrap().take() else {
+        return;
+    };
     drop(child.stdin.take());
     for _ in 0..50 {
         if !matches!(child.try_wait(), Ok(None)) {
@@ -82,7 +87,11 @@ fn backend_command() -> std::io::Result<Command> {
     } else {
         // Bundled sidecar: Tauri places `externalBin` next to the app executable, without the target-triple suffix.
         let exe = std::env::current_exe()?;
-        let name = if cfg!(windows) { "oppwire-backend.exe" } else { "oppwire-backend" };
+        let name = if cfg!(windows) {
+            "oppwire-backend.exe"
+        } else {
+            "oppwire-backend"
+        };
         #[allow(unused_mut)]
         let mut c = Command::new(exe.parent().expect("exe has a parent dir").join(name));
         #[cfg(windows)]
@@ -94,6 +103,28 @@ fn backend_command() -> std::io::Result<Command> {
     }
 }
 
+/// One stdout line of the backend during startup: the one-time admin token, a fatal error, or noise.
+enum Handshake {
+    Token(String),
+    Error(String),
+    Noise,
+}
+
+fn parse_backend_line(line: &str) -> Handshake {
+    let line = line.trim();
+    if let Some(t) = line.strip_prefix(TOKEN_PREFIX) {
+        return Handshake::Token(t.to_string());
+    }
+    if let Some(e) = line.strip_prefix(ERROR_PREFIX) {
+        return Handshake::Error(e.to_string());
+    }
+    Handshake::Noise
+}
+
+fn parse_port(value: Option<String>) -> u16 {
+    value.and_then(|p| p.parse().ok()).unwrap_or(DEFAULT_PORT)
+}
+
 fn spawn_backend(port: u16, phase: Arc<Mutex<Phase>>, child_slot: Arc<Mutex<Option<Child>>>) {
     std::thread::spawn(move || {
         let fail = |e: String| *phase.lock().unwrap() = Phase::Failed { error: e };
@@ -102,8 +133,11 @@ fn spawn_backend(port: u16, phase: Arc<Mutex<Phase>>, child_slot: Arc<Mutex<Opti
             Err(e) => return fail(format!("cannot locate backend: {e}")),
         };
         // The backend exits when this stdin pipe closes, so it cannot outlive the app, however the app ends.
-        cmd.env("OPPWIRE_PORT", port.to_string()).env("OPPWIRE_EXIT_WITH_PARENT", "1");
-        cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit());
+        cmd.env("OPPWIRE_PORT", port.to_string())
+            .env("OPPWIRE_EXIT_WITH_PARENT", "1");
+        cmd.stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit());
         let mut child = match cmd.spawn() {
             Ok(c) => c,
             Err(e) => return fail(format!("cannot start backend: {e}")),
@@ -116,20 +150,21 @@ fn spawn_backend(port: u16, phase: Arc<Mutex<Phase>>, child_slot: Arc<Mutex<Opti
         loop {
             line.clear();
             match reader.read_line(&mut line) {
-                Ok(0) | Err(_) => return fail("backend exited before reporting its admin token".into()),
-                Ok(_) => {
-                    if let Some(t) = line.trim().strip_prefix(TOKEN_PREFIX) {
-                        *phase.lock().unwrap() = Phase::Ready { token: t.to_string() };
+                Ok(0) | Err(_) => {
+                    return fail("backend exited before reporting its admin token".into())
+                }
+                Ok(_) => match parse_backend_line(&line) {
+                    Handshake::Token(t) => {
+                        *phase.lock().unwrap() = Phase::Ready { token: t };
                         break;
                     }
-                    if let Some(e) = line.trim().strip_prefix(ERROR_PREFIX) {
-                        return fail(e.into());
-                    }
-                }
+                    Handshake::Error(e) => return fail(e),
+                    Handshake::Noise => {}
+                },
             }
         }
         // Keep draining so the child never blocks on a full stdout pipe.
-        for _ in reader.lines() {/* empty */}
+        for _ in reader.lines() { /* empty */ }
     });
 }
 
@@ -141,7 +176,7 @@ fn show_main(app: &tauri::AppHandle) {
 }
 
 fn main() {
-    let port = std::env::var("OPPWIRE_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(DEFAULT_PORT);
+    let port = parse_port(std::env::var("OPPWIRE_PORT").ok());
     let backend = Backend {
         port,
         phase: Arc::new(Mutex::new(Phase::Starting)),
@@ -184,7 +219,11 @@ fn main() {
                 let _ = w.hide();
             }
         })
-        .invoke_handler(tauri::generate_handler![backend_info, start_backend, stop_backend])
+        .invoke_handler(tauri::generate_handler![
+            backend_info,
+            start_backend,
+            stop_backend
+        ])
         .build(context)
         .expect("error while building Oppwire")
         .run(|app, event| {
@@ -195,4 +234,93 @@ fn main() {
                 _ => {}
             }
         });
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_the_admin_token_line() {
+        match parse_backend_line("OPPWIRE_ADMIN_TOKEN=abc123\n") {
+            Handshake::Token(t) => assert_eq!(t, "abc123"),
+            _ => panic!("the token line must parse as a token"),
+        }
+    }
+
+    #[test]
+    fn parses_an_error_line() {
+        match parse_backend_line("OPPWIRE_ERROR=port already in use") {
+            Handshake::Error(e) => assert_eq!(e, "port already in use"),
+            _ => panic!("the error line must parse as an error"),
+        }
+    }
+
+    #[test]
+    fn any_other_line_is_noise() {
+        assert!(matches!(
+            parse_backend_line("INFO starting up"),
+            Handshake::Noise
+        ));
+        assert!(matches!(parse_backend_line(""), Handshake::Noise));
+        // a prefix inside the line does not count: only a line starting with it is the handshake
+        assert!(matches!(
+            parse_backend_line("log OPPWIRE_ADMIN_TOKEN=x"),
+            Handshake::Noise
+        ));
+    }
+
+    #[test]
+    fn empty_token_still_counts() {
+        // the backend owns token generation; the shell passes through whatever followed the prefix
+        assert!(matches!(
+            parse_backend_line("OPPWIRE_ADMIN_TOKEN="),
+            Handshake::Token(_)
+        ));
+    }
+
+    #[test]
+    fn port_falls_back_to_the_default() {
+        assert_eq!(parse_port(None), DEFAULT_PORT);
+        assert_eq!(parse_port(Some("not a port".into())), DEFAULT_PORT);
+        assert_eq!(parse_port(Some("99999".into())), DEFAULT_PORT); // does not fit u16
+        assert_eq!(parse_port(Some("1234".into())), 1234);
+    }
+
+    #[test]
+    fn phase_serializes_with_a_status_tag() {
+        let starting = serde_json::to_value(Phase::Starting).unwrap();
+        assert_eq!(starting, serde_json::json!({ "status": "starting" }));
+        let ready = serde_json::to_value(Phase::Ready {
+            token: "tok".into(),
+        })
+        .unwrap();
+        assert_eq!(
+            ready,
+            serde_json::json!({ "status": "ready", "token": "tok" })
+        );
+        let failed = serde_json::to_value(Phase::Failed {
+            error: "boom".into(),
+        })
+        .unwrap();
+        assert_eq!(
+            failed,
+            serde_json::json!({ "status": "failed", "error": "boom" })
+        );
+    }
+
+    #[test]
+    fn info_flattens_the_phase() {
+        let info = Info {
+            port: 47821,
+            phase: Phase::Ready {
+                token: "tok".into(),
+            },
+        };
+        let v = serde_json::to_value(info).unwrap();
+        // the UI reads one flat object: port next to status and token
+        assert_eq!(
+            v,
+            serde_json::json!({ "port": 47821, "status": "ready", "token": "tok" })
+        );
+    }
 }

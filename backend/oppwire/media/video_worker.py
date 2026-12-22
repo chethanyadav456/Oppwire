@@ -18,7 +18,15 @@ from ..models import Classification, Post
 from .fetch import MediaError
 from .settings import MediaSettings, load_media_settings
 from .video import LoginRequired, Skip, Unavailable, read_video
-from .worker import BATCH, MAX_AGE, MAX_ATTEMPTS, PAUSE_SECONDS, POLL_SECONDS, WAIT_SECONDS, is_spam
+from .worker import (
+    BATCH,
+    MAX_AGE,
+    MAX_ATTEMPTS,
+    PAUSE_SECONDS,
+    POLL_SECONDS,
+    WAIT_SECONDS,
+    is_spam,
+)
 
 log = logging.getLogger("oppwire.media")
 MAX_VIDEO_TEXT = 8000
@@ -63,7 +71,7 @@ class VideoWorker:
                 self.deferred[post.id] = self.clock() + PAUSE_SECONDS
                 error, self.waiting = str(e), True
                 break
-            except Exception as e:  # one odd post must not stall the queue
+            except Exception as e:  # one odd post must not stall the queue  # noqa: BLE001 - a failing read skips this post, it never kills the worker
                 error = str(e) if isinstance(e, MediaError) else f"unexpected error ({type(e).__name__})"
                 finished += await self._db(self._fail, post.id, error)
                 continue
@@ -133,7 +141,7 @@ class VideoWorker:
                     did = await self.run_once() > 0
                 except asyncio.CancelledError:
                     raise
-                except Exception as e:
+                except Exception as e:  # noqa: BLE001 - one bad video must not stop the rest of the queue
                     log.error("video iteration failed", extra={"event": "video_error", "error": type(e).__name__})
                     did = False
                 await asyncio.sleep(1 if did else WAIT_SECONDS if self.waiting else POLL_SECONDS)

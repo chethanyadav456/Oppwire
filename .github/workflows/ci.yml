@@ -1,9 +1,10 @@
 name: Test
 
 on:
-  # PRs only: a push to main after a squash merge reran the same 4-OS matrix for no new signal
+  # PRs only: a push to main after a squash merge reran the same 4-OS matrix for no new signal.
+  # Everything triggers the workflow; the changes job decides which jobs the diff needs,
+  # so a landing-only PR never pays for the 4-OS matrix and vice versa.
   pull_request:
-    paths-ignore: ['landing/**', '.github/**', '!.github/workflows/ci.yml']  # the site and the other workflows do not need the 4-OS matrix; ci.yml itself still does
   workflow_dispatch:
 
 permissions:
@@ -14,8 +15,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Detect what changed
+    runs-on: ubuntu-22.04
+    outputs:
+      matrix: ${{ steps.diff.outputs.matrix }}
+      landing: ${{ steps.diff.outputs.landing }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: diff
+        run: |
+          if [ -z "${{ github.base_ref }}" ]; then
+            echo "matrix=true" >> "$GITHUB_OUTPUT"
+            echo "landing=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
+          echo "$files" | grep -qv '^landing/' && echo "matrix=true" >> "$GITHUB_OUTPUT" || echo "matrix=false" >> "$GITHUB_OUTPUT"
+          { echo "$files" | grep -q '^landing/' || echo "$files" | grep -q '^\.github/workflows/release\.yml$'; } && echo "landing=true" >> "$GITHUB_OUTPUT" || echo "landing=false" >> "$GITHUB_OUTPUT"
+
   test:
     name: Test (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.matrix == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -27,6 +51,10 @@ jobs:
         with:
           node-version: 22
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Lint the backend
+        if: runner.os == 'Linux'
+        working-directory: backend
+        run: uv run --python 3.12 ruff check .
       - name: Backend tests
         working-directory: backend
         run: uv run --python 3.12 pytest -q
@@ -43,6 +71,13 @@ jobs:
         run: |
           npm ci
           npm test
+          npm run lint
+      - name: Lint the app
+        if: runner.os == 'Linux'
+        working-directory: app
+        run: |
+          npm ci
+          npm run lint
       - name: Check the Rust shell
         if: runner.os == 'Linux'
         working-directory: app/src-tauri
@@ -51,4 +86,28 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
           # tauri-build wants the sidecar to exist; a check never runs it
           mkdir -p binaries && touch "binaries/oppwire-backend-$(rustc -vV | sed -n 's/^host: //p')"
+          cargo fmt --check
+          cargo clippy -- -D warnings
+          mkdir -p binaries && touch "binaries/oppwire-backend-$(rustc -vV | sed -n 's/^host: //p')"
+          cargo fmt --check
+          cargo clippy -- -D warnings
           cargo check
+          cargo test
+
+  landing:
+    name: Landing site
+    needs: changes
+    if: needs.changes.outputs.landing == 'true'
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Check, build and test the site
+        working-directory: landing
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build
+          npm test

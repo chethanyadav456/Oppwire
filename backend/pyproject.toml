@@ -24,10 +24,19 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pytest>=8", "pytest-asyncio>=0.24", "respx>=0.21"]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.24",
+    "respx>=0.21",
+    "ruff>=0.17.8",
+]
 
 [tool.uv]
 package = false
+
+[tool.ruff.lint]
+# FastAPI dependencies are callables in parameter defaults by design
+ignore = ["B008"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

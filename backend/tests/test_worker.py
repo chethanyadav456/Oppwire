@@ -2,9 +2,9 @@ from datetime import UTC, datetime, timedelta
 from itertools import count
 
 import pytest
+from conftest import make_post
 from sqlalchemy import select
 
-from conftest import make_post
 from oppwire.db import utcnow
 from oppwire.llm.base import NotAuthenticated, NotConfigured, ProviderError, RateLimited
 from oppwire.llm.claude_cli import ClaudeCodeCLIProvider
@@ -80,18 +80,18 @@ async def test_a_deadline_near_the_end_of_a_long_transcript_is_classified(ctx):
         s.get(Post, pid).video_text = "intro " + "x" * 8000 + " The deadline is 2026-03-01."
         s.commit()
     await ctx.worker.run_once()
-    assert [r for r in ctx.rows(pid) if r.is_current][0].deadline == datetime(2026, 3, 1, tzinfo=UTC)
+    assert next(r for r in ctx.rows(pid) if r.is_current).deadline == datetime(2026, 3, 1, tzinfo=UTC)
 
 
 async def test_gating_sends_important_or_unsure_posts_only(ctx):
-    a, b, c, d = ctx.ingest(HIRING, CHATTY, GIVEAWAY, NEWS)
+    a, b, _c, _d = ctx.ingest(HIRING, CHATTY, GIVEAWAY, NEWS)
     ctx.configure()
     await ctx.worker.run_once()
     assert set(ctx.provider.batches[0]) == {a, b}, "important (priority>=3) and unsure (confidence<0.6) only"
 
 
 async def test_thresholds_are_configurable(ctx):
-    a, b, c, d = ctx.ingest(HIRING, CHATTY, GIVEAWAY, NEWS)
+    a, b, _c, d = ctx.ingest(HIRING, CHATTY, GIVEAWAY, NEWS)
     ctx.configure(priority_threshold=5, confidence_threshold=0.0)
     await ctx.worker.run_once()
     assert ctx.provider.batches == []
@@ -108,7 +108,7 @@ async def test_batches_by_size_most_important_first(ctx):
         await ctx.worker.run_once()
     sizes = [len(b) for b in ctx.provider.batches]
     assert sizes == [3, 3, 1]
-    assert sorted(sum(ctx.provider.batches, [])) == sorted(ids)
+    assert sorted(x for batch in ctx.provider.batches for x in batch) == sorted(ids)
 
 
 async def test_llm_result_becomes_current_and_history_is_kept(ctx):
@@ -152,16 +152,16 @@ async def test_failures_are_recorded_and_capped_then_reclassify_reopens(ctx, mon
     rows = ctx.rows(a)
     errs = [r for r in rows if r.error]
     assert len(errs) == 2 and all(not r.is_current and r.error == "model exploded" and r.provider == "claude_cli" for r in errs)
-    assert [r for r in rows if r.is_current][0].provider == "builtin", "the built-in result stays visible"
+    assert next(r for r in rows if r.is_current).provider == "builtin", "the built-in result stays visible"
     assert ctx.client.post("/admin/llm/reclassify", headers=ctx.admin).json() == {"reset": 1}
     ctx.provider.fail = None
     await ctx.worker.run_once()
     assert len(ctx.provider.batches) == 3
-    assert [r for r in ctx.rows(a) if r.is_current][0].provider == "claude_cli"
+    assert next(r for r in ctx.rows(a) if r.is_current).provider == "claude_cli"
 
 
 async def test_posts_missing_from_the_response_get_an_error_row(ctx):
-    a, b = ctx.ingest(HIRING, HIRING)
+    _a, b = ctx.ingest(HIRING, HIRING)
     ctx.configure()
     ctx.provider.skip = {b}
     stats = await ctx.worker.run_once()
@@ -236,7 +236,7 @@ async def test_a_pause_during_the_retry_persists_nothing_and_spends_no_attempts(
 
 
 async def test_unexpected_exception_does_not_crash_the_worker(ctx):
-    (a,) = ctx.ingest(HIRING)
+    (_a,) = ctx.ingest(HIRING)
     ctx.configure()
     ctx.provider.fail = RuntimeError("secret internals: sk-123")
     stats = await ctx.worker.run_once()

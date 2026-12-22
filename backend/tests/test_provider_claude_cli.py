@@ -2,10 +2,20 @@ import asyncio
 import json
 
 import pytest
-
 from conftest import views
-from oppwire.llm.base import (MissingStructuredOutput, NotAuthenticated, NotConfigured, PostView, ProviderError, RateLimited, SchemaError,
-                              UserPrefs, response_schema, system_prompt)
+
+from oppwire.llm.base import (
+    MissingStructuredOutput,
+    NotAuthenticated,
+    NotConfigured,
+    PostView,
+    ProviderError,
+    RateLimited,
+    SchemaError,
+    UserPrefs,
+    response_schema,
+    system_prompt,
+)
 from oppwire.llm.claude_cli import ClaudeCodeCLIProvider
 from oppwire.schemas import ClassificationOut
 

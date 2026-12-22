@@ -1,7 +1,7 @@
 import pytest
+from conftest import EXT_ID, make_post
 from sqlalchemy import select
 
-from conftest import EXT_ID, make_post
 from oppwire.llm.worker import reclassify
 from oppwire.models import Classification, Post
 from oppwire.schemas import post_id

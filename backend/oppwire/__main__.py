@@ -30,7 +30,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.check_config:
         try:
             config = load_config()
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - the check command reports any load failure as its answer
             print(f"Configuration error: {e}", file=sys.stderr)
             return 1
         print(f"Configuration OK: data_dir={config.data_dir} port={config.port}")

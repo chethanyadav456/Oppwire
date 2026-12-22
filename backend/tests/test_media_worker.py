@@ -5,14 +5,20 @@ from datetime import timedelta
 import httpx
 import pytest
 import respx
+from conftest import ADMIN, make_post
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from conftest import ADMIN, make_post
 from oppwire.db import utcnow
-from oppwire.llm.base import NotAuthenticated, NotConfigured, ProviderError, ProviderUnavailable, RateLimited
+from oppwire.llm.base import (
+    MAX_POST_CHARS,
+    NotAuthenticated,
+    NotConfigured,
+    ProviderError,
+    ProviderUnavailable,
+    RateLimited,
+)
 from oppwire.llm.registry import LLMSettings, build_provider
-from oppwire.llm.base import MAX_POST_CHARS
 from oppwire.llm.worker import _view, save_settings
 from oppwire.main import create_app
 from oppwire.media import worker as media_worker

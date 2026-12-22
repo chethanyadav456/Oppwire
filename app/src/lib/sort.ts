@@ -24,7 +24,7 @@ const deadlineMs = (p: Post): number => (p.deadline ? Date.parse(p.deadline) : I
 /** Orders posts by `by`/`dir`, then always: priority high to low, soonest deadline (missing last), newest seen. */
 export function comparePosts(by: SortBy, dir: SortDir, a: Post, b: Post): number {
   const sign = dir === 'asc' ? 1 : -1;
-  let primary = 0;
+  let primary: number;
   if (by === 'priority') primary = a.priority - b.priority;
   else if (by === 'deadline') primary = deadlineMs(a) - deadlineMs(b);
   else if (by === 'seen') primary = Date.parse(a.seenAt) - Date.parse(b.seenAt);
