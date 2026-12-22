@@ -11,10 +11,21 @@ import Problem from '../components/Problem.astro';
 import SelfHost from '../components/SelfHost.astro';
 import Sources from '../components/Sources.astro';
 import Contributors from '../components/Contributors.astro';
-import { ui } from '../content/site';
+import { meta, ui } from '../content/site';
 import Base from '../layouts/Base.astro';
 ---
-<Base>
+<Base jsonld={{
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: 'Oppwire',
+  description: meta.description,
+  applicationCategory: 'NewsApplication',
+  operatingSystem: 'macOS, Windows, Linux',
+  url: new URL(Astro.url.pathname, Astro.site).href,
+  downloadUrl: 'https://github.com/chethanyadav456/oppwire/releases/latest',
+  license: 'https://github.com/chethanyadav456/oppwire/blob/main/LICENSE',
+  offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' },
+}}>
   <a class="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-md focus:bg-accent focus:px-4 focus:py-2 focus:text-on-accent" href="#main">{ui.skip}</a>
   <span id="top"></span>
   <Nav />

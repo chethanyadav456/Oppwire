@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import * as UI from '../ui';
 import {
   AgendaRow, Banner, BoostRule, BrowserRow, Button, CalendarCell, CategoryChip, Checkbox, ChipInput, CommandPalette, DeadlineChip, DetailPanel,
@@ -20,6 +20,9 @@ const detail: DetailPost = {
   date: 'Fri 18 Dec, 23:59 IST', summary: desc,
   original: 'We are opening applications for HackHyd 2027.\n48 hours at T-Hub, Hyderabad. Teams of 2–4. Tracks: devtools, security, climate.\nApply by 18 Dec, 23:59 IST. Link in comments.',
   media: [{ kind: 'image', alt: 'Event poster' }, { kind: 'video', alt: 'Teaser', duration: '0:42' }], notes: 'Ask Ravi about teaming up.',
+  mediaText: 'Poster: HackHyd 2027, 18-20 Dec at T-Hub. QR code links to the application form.',
+  videoText: 'We are back for the third year. Forty-eight hours, three tracks, one big demo night.',
+  videoFrom: 'captions' as const,
   why: { matched: ['hackathon', 'hyderabad', 'deadline < 14 days'], boosts: ['deadline < 7 days → +2', 'location: Hyderabad → +1'], classifier: 'in-house', model: 'oppwire-clf v0.3', confidence: 92 },
 };
 const palette = [
@@ -29,6 +32,32 @@ const palette = [
 
 function Item({ name, children }: { name: string; children: ReactNode }) {
   return <section className="sink__item"><div className="overline">{name}</div><div className="sink__stage">{children}</div></section>;
+}
+
+/** Interactive expand/collapse demo: the '+N more' button expands the cell to show every event. */
+function ExpandableCell() {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div style={{ width: 'calc(var(--space-64) * 3)' }}>
+      <CalendarCell day={22} isExpanded={expanded} onExpand={() => setExpanded((v) => !v)}
+        events={[{ title: 'Grant deadline', category: 'opportunity' }, { title: 'Demo night', category: 'event' }, { title: 'Workshop', category: 'concept' }, { title: 'Newsletter', category: 'news' }, { title: 'Meetup', category: 'event' }]} />
+    </div>
+  );
+}
+
+/** The four states every list screen can be in, switchable in place. */
+function ScreenStates() {
+  const [state, setState] = useState('empty');
+  return (
+    <div className="stack stack--sm" style={{ width: '100%' }}>
+      <SegmentedControl label="State" size="sm" value={state} onChange={setState}
+        options={[{ value: 'empty', label: 'Empty' }, { value: 'loading', label: 'Loading' }, { value: 'offline', label: 'Offline' }, { value: 'error', label: 'Error' }]} />
+      {state === 'empty' ? <EmptyState title="You're all caught up" icon="inbox">Nothing needs attention.</EmptyState> : null}
+      {state === 'loading' ? <Skeleton count={2} /> : null}
+      {state === 'offline' ? <Banner tone="error" title="Backend offline.">Retrying in 12s</Banner> : null}
+      {state === 'error' ? <Banner tone="warn" title="LinkedIn extractor degraded.">Some posts may be missing text.</Banner> : null}
+    </div>
+  );
 }
 
 export function KitchenSink() {
@@ -77,7 +106,7 @@ export function KitchenSink() {
         <Item name="FeedTable"><FeedTable rows={rows} selectedIndex={0} /></Item>
         <Item name="Tooltip"><div style={{ paddingTop: 'var(--space-40)' }}><Tooltip isOpen content="Save" kbd="s"><Button variant="ghost" size="sm" isIconOnly icon="bookmark" aria-label="Save" /></Tooltip></div></Item>
         <Item name="Slider"><div style={{ width: 'calc(var(--space-64) * 5)' }}><Slider label="Priority threshold" min={1} max={5} defaultValue={3} hint="Posts below this priority are hidden." /></div><div style={{ width: 'calc(var(--space-64) * 5)' }}><Slider label="Confidence" min={0} max={100} defaultValue={60} format={(v) => `${v}%`} /></div></Item>
-        <Item name="CalendarCell"><div style={{ width: 'calc(var(--space-64) * 3)' }}><CalendarCell day={18} isToday events={[{ title: 'HackHyd closes', category: 'opportunity', time: '23:59' }, { title: 'Rust meetup', category: 'event' }]} /></div><div style={{ width: 'calc(var(--space-64) * 3)' }}><CalendarCell day={31} isOutside /></div><div style={{ width: 'calc(var(--space-64) * 3)' }}><CalendarCell day={20} isSelected events={[{ title: 'a', category: 'news' }, { title: 'b', category: 'concept' }, { title: 'c', category: 'event' }, { title: 'd', category: 'noise' }]} /></div></Item>
+        <Item name="CalendarCell"><div style={{ width: 'calc(var(--space-64) * 3)' }}><CalendarCell day={18} isToday events={[{ title: 'HackHyd closes', category: 'opportunity', time: '23:59' }, { title: 'Rust meetup', category: 'event' }]} /></div><div style={{ width: 'calc(var(--space-64) * 3)' }}><CalendarCell day={31} isOutside /></div><div style={{ width: 'calc(var(--space-64) * 3)' }}><CalendarCell day={20} isSelected events={[{ title: 'a', category: 'news' }, { title: 'b', category: 'concept' }, { title: 'c', category: 'event' }, { title: 'd', category: 'noise' }]} /></div><ExpandableCell /></Item>
         <Item name="AgendaRow"><div style={{ width: '100%' }}><AgendaRow date="Fri 18 Dec" time="23:59" title="HackHyd 2027 applications" category="opportunity" source="linkedin" location="T-Hub, Hyderabad" daysLeft={3} /><AgendaRow isSelected date="Sat 19 Dec" time="10:00" title="Rust Hyderabad December meetup" category="event" source="x" location="Gachibowli" daysLeft={9} verb="Starts" /></div></Item>
         <Item name="PairingCode"><PairingCode code="482913" secondsLeft={247} steps={['Install the Oppwire extension.', 'Open its options page.', 'Enter this code.']} /><PairingCode code="482913" secondsLeft={42} /><PairingCode code="482913" secondsLeft={0} /></Item>
         <Item name="Stepper"><Stepper steps={['Welcome', 'Install & pair', 'Pick interests', 'AI provider']} current={1} /></Item>
@@ -91,9 +120,10 @@ export function KitchenSink() {
         <Item name="RadioGroup"><RadioGroup label="Theme" defaultValue="dark" options={[{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }, { value: 'system', label: 'System', hint: 'Follows your operating system.' }]} /></Item>
         <Item name="Textarea"><div style={{ width: 'calc(var(--space-64) * 7)' }}><Textarea label="Notes" placeholder="Only you see these." /></div></Item>
         <Item name="MediaStrip"><MediaStrip items={[{ kind: 'image', alt: 'Event poster' }, { kind: 'video', alt: 'Teaser', duration: '0:42' }]} more={3} /></Item>
-        <Item name="WhyRanked"><WhyRanked priority={5} matched={['hackathon', 'hyderabad']} boosts={['deadline < 7 days → +2']} classifier="in-house" model="oppwire-clf v0.3" confidence={92} onReclassify={() => {/* empty */}} /></Item>
+        <Item name="WhyRanked"><WhyRanked priority={5} matched={['hackathon', 'hyderabad']} boosts={['deadline < 7 days → +2']} classifier="in-house" model="oppwire-clf v0.3" confidence={92} onReclassify={() => {/* empty */}} /><WhyRanked priority={4} category="event" taste={1} matched={['meetup']} classifier="in-house" confidence={71} onReclassify={() => {/* empty */}} onCorrect={() => {/* empty */}} /></Item>
         <Item name="DetailPanel"><DetailPanel post={detail} /></Item>
         <Item name="Dialog"><div style={{ width: '100%' }}><Dialog isContained title="Pair new browser" description="Enter the code in the extension options." footer={<><Button variant="ghost">Cancel</Button><Button variant="primary">Done</Button></>}><PairingCode code="482913" secondsLeft={200} /></Dialog></div></Item>
+        <Item name="Screen states"><ScreenStates /></Item>
         <Item name="Skeleton"><div style={{ width: '100%' }}><Skeleton count={2} /><Skeleton kind="row" count={3} /></div></Item>
       </div>
     </div>
