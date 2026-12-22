@@ -144,11 +144,15 @@ async def test_image_without_text_is_done_and_keeps_its_classification(ctx):
     assert ctx.post(pid).media_status == "done" and ctx.current(pid).id == before
 
 
-async def test_expired_link_fails_after_two_attempts_and_others_still_read(ctx):
+async def test_expired_link_backs_off_then_fails_after_two_attempts(ctx, clock):
     bad, good = await ctx.add(url_part="expired"), await ctx.add()
     await ctx.media.run_once()
     assert (ctx.post(bad).media_status, ctx.post(bad).media_attempts) == (None, 1)
     assert ctx.post(good).media_status == "done"
+    fetched = len(ctx.fetched)
+    await ctx.media.run_once()  # cooling: not downloaded again, and the second attempt is not burned
+    assert (len(ctx.fetched), ctx.post(bad).media_attempts) == (fetched, 1)
+    clock[0] += PAUSE_SECONDS
     await ctx.media.run_once()
     assert (ctx.post(bad).media_status, ctx.post(bad).media_attempts) == ("failed", 2)
     assert "403" in ctx.post(bad).media_error

@@ -1,8 +1,8 @@
 """Reads the text in post images, then has the post classified again with it.
 
 A post "waits" (no attempt used) when the reader it needs is unavailable, and "fails" after MAX_ATTEMPTS when its images
-cannot be read. A post whose image the provider refuses is left alone for longer after each attempt. Nothing is downloaded
-while the reader is known to be unavailable.
+cannot be read. A post is left alone for longer after each attempt, so one bad download or refusal cannot burn the budget
+in seconds. Nothing is downloaded while the reader is known to be unavailable.
 """
 from __future__ import annotations
 
@@ -63,7 +63,7 @@ class MediaWorker:
         self.last_error: str | None = None
         self.waiting = False
         self.deferred: set[str] = set()  # need the provider; left alone while it cannot be asked
-        self.retry_at: dict[str, float] = {}  # post id -> when to try its refused image again
+        self.retry_at: dict[str, float] = {}  # post id -> when it may be tried again after a failed attempt
 
     def status(self) -> dict:
         return {"last_error": self.last_error}
@@ -98,7 +98,7 @@ class MediaWorker:
             if blocked := self._blocked(media, provider, unavailable, exe):
                 error, waiting = blocked, True
                 break
-            texts, failure, refused, defer = [], None, False, False
+            texts, failure, defer = [], None, False
             for url in _images(post):
                 try:
                     data, mime = await self.fetch(url)
@@ -110,10 +110,8 @@ class MediaWorker:
                     else:
                         waiting = True
                     break
-                except MediaError as e:
+                except (MediaError, ProviderError) as e:
                     failure = str(e)
-                except ProviderError as e:
-                    failure, refused = str(e), True
                 except Exception as e:  # one odd post must not stall the queue
                     failure = f"unexpected error ({type(e).__name__})"
             if defer and not any(texts):
@@ -128,7 +126,7 @@ class MediaWorker:
                 self.deferred.discard(post.id)
                 if attempts >= MAX_ATTEMPTS:
                     finished += 1
-                elif refused and attempts:  # 0: the post was deleted while its image was being read
+                elif attempts:  # 0: the post was deleted while its image was being read
                     self.retry_at[post.id] = self.clock() + PAUSE_SECONDS * 2 ** (attempts - 1)
             if waiting:
                 break

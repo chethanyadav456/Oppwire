@@ -7,7 +7,8 @@ import pytest
 import respx
 
 from test_provider_http import SdkStub
-from oppwire.llm.base import IMAGE_PROMPT, NotAuthenticated, ProviderError, ProviderUnavailable, RateLimited
+from oppwire.llm.base import IMAGE_PROMPT, NotAuthenticated, NotConfigured, ProviderError, ProviderUnavailable, RateLimited
+from oppwire.llm.anthropic_api import AnthropicAPIProvider
 from oppwire.llm.claude_cli import ClaudeCodeCLIProvider
 from oppwire.llm.ollama import OllamaProvider
 from oppwire.llm.openai_compat import OpenAICompatibleProvider
@@ -139,12 +140,14 @@ async def test_openai_compatible_200_without_content(body, expected):
     assert type(error) is expected and SECRET not in str(error)
 
 
-@pytest.mark.parametrize("adapter", ["openai", "ollama"])
-async def test_malformed_base_url_means_unavailable(adapter):
-    provider = (OpenAICompatibleProvider(base_url="http://llm.test:port", api_key="k", model="m") if adapter == "openai"
-                else OllamaProvider(base_url="http://llm.test:port"))
-    with pytest.raises(ProviderUnavailable):
-        await provider.read_image(b"img", "image/png")
+@ADAPTERS
+def test_malformed_base_url_is_a_configuration_error(adapter):
+    # Caught where the provider is built, so neither worker ever charges a post for a typo in AI settings.
+    build = {"openai": lambda: OpenAICompatibleProvider(base_url="http://llm.test:port", api_key="k", model="m"),
+             "ollama": lambda: OllamaProvider(base_url="http://llm.test:port"),
+             "anthropic": lambda: AnthropicAPIProvider("k", "m", base_url="http://llm.test:port")}[adapter]
+    with pytest.raises(NotConfigured, match="base URL is not valid"):
+        build()
 
 
 async def test_gemini_bad_key_on_an_image_is_an_auth_failure():
