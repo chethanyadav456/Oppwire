@@ -20,6 +20,17 @@ for (const page of pages) {
   const doc = readFileSync(`dist/${page}`, 'utf8');
   assert.equal((doc.match(/<h1/g) ?? []).length, 1, `${page}: expected one h1`);
   assert(!doc.includes(String.fromCharCode(0x2014)), `${page}: em dash`);
+  // SEO metadata every page must carry.
+  assert(/<meta name="description" content="[^"]{20,}"/.test(doc), `${page}: missing or thin meta description`);
+  assert(/<link rel="canonical" href="https?:\/\/[^"]+"/.test(doc), `${page}: missing canonical link`);
+  assert(/<meta property="og:site_name"/.test(doc), `${page}: missing og:site_name`);
+  for (const [img] of doc.matchAll(/<img\s[^>]*?>/g)) {
+    assert(/alt="[^"]*"/.test(img), `${page}: img without alt: ${img.slice(0, 80)}`);
+  }
+  for (const [, ld] of doc.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)) {
+    const data = JSON.parse(ld);
+    assert(data['@context'] === 'https://schema.org' && data['@type'], `${page}: malformed JSON-LD`);
+  }
   for (const [, link] of doc.matchAll(/<a\s[^>]*?href="([^"]+)"/g)) {
     if (/^[a-z]+:/.test(link)) continue;
     const to = new URL(link, `http://x${basePrefix}/${page.replace(/index\.html$/, '')}`);

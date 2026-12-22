@@ -14,7 +14,15 @@ const prev = pages[at - 1];
 const next = pages[at + 1];
 const toc = headings.filter((h: { depth: number }) => h.depth === 2);
 ---
-<Base title={`${frontmatter.title} - Oppwire docs`} description={frontmatter.description}>
+<Base title={`${frontmatter.title} - Oppwire docs`} description={frontmatter.description} jsonld={{
+  '@context': 'https://schema.org',
+  '@type': 'TechArticle',
+  headline: frontmatter.title,
+  description: frontmatter.description,
+  url: new URL(Astro.url.pathname, Astro.site).href,
+  inLanguage: 'en',
+  isPartOf: { '@type': 'WebSite', name: 'Oppwire' },
+}}>
   <a class="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-md focus:bg-accent focus:px-4 focus:py-2 focus:text-on-accent" href="#main">{ui.skip}</a>
   <Nav />
   <div class="wrap !max-w-[84rem] gap-10 lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] xl:grid-cols-[14rem_minmax(0,1fr)_13rem]">

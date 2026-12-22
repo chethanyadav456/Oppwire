@@ -9,8 +9,8 @@ import ScrollTop from '../components/ScrollTop.astro';
 import { meta } from '../content/site';
 
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
-interface Props { title?: string; description?: string }
-const { title = meta.title, description = meta.description } = Astro.props;
+interface Props { title?: string; description?: string; jsonld?: Record<string, unknown> }
+const { title = meta.title, description = meta.description, jsonld } = Astro.props;
 const url = new URL(Astro.url.pathname, Astro.site).href;
 const og = new URL(`${base}og.png`, Astro.site).href;
 ---
@@ -23,6 +23,7 @@ const og = new URL(`${base}og.png`, Astro.site).href;
     <meta name="description" content={description} />
     <link rel="canonical" href={url} />
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Oppwire" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={url} />
@@ -37,6 +38,7 @@ const og = new URL(`${base}og.png`, Astro.site).href;
     <link rel="icon" href={`${base}favicon.ico`} sizes="48x48" />
     <link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
     <link rel="apple-touch-icon" href={`${base}apple-touch-icon.png`} />
+    {jsonld ? <script type="application/ld+json" set:html={JSON.stringify(jsonld)} /> : null}
     <link rel="preload" href={geist400} as="font" type="font/woff2" crossorigin />
     <link rel="preload" href={geist600} as="font" type="font/woff2" crossorigin />
     <script is:inline>
