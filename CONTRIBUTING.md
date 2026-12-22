@@ -7,6 +7,7 @@ Thanks for helping. Bug reports, broken-site reports, docs fixes and code are al
 - **Small fix:** open a pull request directly.
 - **New feature or new source:** open an issue first, so we can agree on the shape before you build it.
 - **Security problem:** do not open an issue. See [SECURITY.md](SECURITY.md).
+- **Unsure where to ask?** [SUPPORT.md](SUPPORT.md) lists the channels. Accessibility expectations for the app are in [ACCESSIBILITY.md](ACCESSIBILITY.md).
 
 ## Set up
 

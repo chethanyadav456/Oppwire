@@ -56,7 +56,7 @@ const outbox = feedbackSync(
 const POLL_MS = 15_000;
 // Preferences the classifier has not been sent yet. Stored, so an edit made offline still arrives after a restart.
 const UNSYNCED = 'prefsUnsynced';
-const llmPrefs = (p: Preferences) => ({ interests: interestsFrom(p), avoid: p.blockedKeywords.slice(0, 20) });
+const llmPrefs = (p: Preferences) => ({ interests: interestsFrom(p), avoid: p.blockedKeywords.slice(0, 50) });
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const mode: Store['mode'] = backend.inTauri() ? 'live' : 'mock';

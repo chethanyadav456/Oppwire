@@ -50,6 +50,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .hidden-row { display: flex; align-items: center; gap: var(--space-8); width: 100%; padding: var(--space-12) var(--space-16); border: 1px dashed var(--border-strong); border-radius: var(--radius-md); background: transparent; color: var(--text-muted); cursor: pointer; text-align: left; }
 .hidden-row:hover { background: var(--surface-hover); }
 .hidden-row__n { color: var(--text); }
+.details__body { margin-top: var(--space-8); }
 .filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-8); }
 .shortcuts { display: flex; flex-direction: column; gap: var(--space-16); }
 .shortcuts__section { display: flex; flex-direction: column; gap: var(--space-6); }

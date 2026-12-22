@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useStore } from '../data/store';
 import { NOTIFY_DEFAULTS, type NotifySettings } from '../app/useNotifications';
 import { getSetting, setSetting } from '../lib/settings';
-import { matchesRule } from '../lib/rank';
+import { INTEREST_LIMIT, interestTotal, matchesRule } from '../lib/rank';
 import { useTheme, type ThemePref } from '../lib/theme';
 import { BoostRule, Button, ChipInput, Dialog, EmptyState, RadioGroup, Select, Slider, Switch, TextField } from '../ui';
 
@@ -25,6 +25,9 @@ export function Preferences() {
           <ChipInput label="Topics" placeholder="Add a topic" {...field('topics')} />
           <ChipInput label="Locations" placeholder="Add a city" {...field('locations')} />
           <ChipInput label="Role types" placeholder="Add a role" {...field('roleTypes')} />
+          {interestTotal(prefs) > INTEREST_LIMIT ? (
+            <p className="body-sm" role="status">{`Only the first ${INTEREST_LIMIT} combined interests reach the classifier. You have ${interestTotal(prefs)} listed, so the rest are dropped.`}</p>
+          ) : null}
         </div>
       </section>
 
@@ -46,7 +49,7 @@ export function Preferences() {
             ))}
           </div>
         ) : <EmptyState icon="sliders-horizontal" title="No boost rules">Rules raise or lower a post's priority when its text matches.</EmptyState>}
-        <p className="body-sm screen__sub">Rules change priority right away. Keywords, topics, locations and roles guide the classifier for new posts (first 20 combined).</p>
+        <p className="body-sm screen__sub">{`Rules change priority right away. Keywords, topics, locations and roles guide the classifier for new posts (first ${INTEREST_LIMIT} combined).`}</p>
       </section>
 
       <section className="section" aria-label="Notifications">
