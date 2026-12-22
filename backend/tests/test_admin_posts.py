@@ -57,6 +57,38 @@ def test_filters(client, dev, admin, app):
     assert client.get("/admin/posts", params={"cursor": "garbage"}, headers=admin).status_code == 400
 
 
+def test_search_reaches_beyond_the_feed_window(client, dev, admin):
+    # The app only keeps the newest 2000 posts in memory. A matching post older than that
+    # must still show up in a server-side search, which is what the feed falls back to.
+    client.post("/ingest", json={"posts": [make_post(99999, text="ancient needle post")]}, headers=dev)  # first in, so the oldest
+    for batch in range(11):  # 2200 filler posts push the needle past the feed's newest-2000 window
+        client.post("/ingest", json={"posts": [make_post(batch * 200 + i, text=f"filler {batch} {i}") for i in range(200)]}, headers=dev)
+    window = []
+    cursor = None
+    while len(window) < 2000:
+        r = client.get("/admin/posts", params={"limit": 200, **({"cursor": cursor} if cursor else {})}, headers=admin).json()
+        window += [p["id"] for p in r["items"]]
+        cursor = r["next_cursor"]
+    hits = [p["id"] for p in client.get("/admin/posts", params={"q": "ancient needle"}, headers=admin).json()["items"]]
+    assert len(hits) == 1 and hits[0] not in window
+
+
+def test_search_matches_summary_and_tags(client, dev, admin, app):
+    client.post("/ingest", json={"posts": [make_post(1, text="unrelated body"), make_post(2, text="nothing here either")]}, headers=dev)
+    items = client.get("/admin/posts", headers=admin).json()["items"]
+    first, second = items[1]["id"], items[0]["id"]  # newest first: items[0] is post 2
+    with app.state.session_factory() as s:
+        s.add(Classification(post_id=first, provider="builtin", category="event", priority=3,
+                             summary="Hackathon in Hyderabad", tags=[], confidence=0.9, created_at=utcnow(), is_current=True))
+        s.add(Classification(post_id=second, provider="builtin", category="opportunity", priority=3,
+                             summary="plain", tags=["scholarship", "women-in-tech"], confidence=0.9, created_at=utcnow(), is_current=True))
+        s.commit()
+    assert [p["id"] for p in client.get("/admin/posts", params={"q": "hyderabad"}, headers=admin).json()["items"]] == [first]
+    assert [p["id"] for p in client.get("/admin/posts", params={"q": "SCHOLARSHIP"}, headers=admin).json()["items"]] == [second]
+    assert client.get("/admin/posts", params={"q": "women-in-tech"}, headers=admin).json()["items"][0]["id"] == second
+    assert client.get("/admin/posts", params={"q": "absent-tag"}, headers=admin).json()["items"] == []
+
+
 def test_min_priority_uses_corrected_priority_and_paginates(client, dev, admin, app):
     for i in range(6):  # separate requests -> distinct ingested_at, newest first is 5..0
         client.post("/ingest", json={"posts": [make_post(i)]}, headers=dev)

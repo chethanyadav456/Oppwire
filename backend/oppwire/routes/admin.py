@@ -4,7 +4,7 @@ import base64
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import String, and_, cast, func, or_, select
 from sqlalchemy.orm import Session
 
 from ..db import utcnow
@@ -122,7 +122,12 @@ def list_posts(
         stmt = stmt.where(func.coalesce(Feedback.category, Classification.category) == category)
     if q:
         pat = _like(q)
-        stmt = stmt.where(or_(Post.text.like(pat, escape="\\"), Post.author.like(pat, escape="\\")))
+        stmt = stmt.where(or_(
+            Post.text.like(pat, escape="\\"),
+            Post.author.like(pat, escape="\\"),
+            Classification.summary.like(pat, escape="\\"),
+            cast(Classification.tags, String).like(pat, escape="\\"),
+        ))
     if cursor:
         ts, pid = _dec(cursor)
         stmt = stmt.where(or_(Post.ingested_at < ts, and_(Post.ingested_at == ts, Post.id < pid)))

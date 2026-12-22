@@ -88,6 +88,21 @@ export async function fetchPosts(): Promise<Post[]> {
   } while (cursor && out.length < MAX_POSTS);
   return out.map(toPost);
 }
+const MAX_SEARCH_HITS = 500;
+
+/** Server-side search across every post, however old. The feed only keeps the newest 2000 in memory, so text search past that window has to ask the backend. */
+export async function searchPosts(q: string): Promise<Post[]> {
+  const out: RawPost[] = [];
+  let cursor: string | null = null;
+  do {
+    const page: { items: RawPost[]; next_cursor: string | null } = await api(
+      `/admin/posts?limit=200&q=${encodeURIComponent(q)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`);
+    out.push(...page.items);
+    cursor = page.next_cursor;
+  } while (cursor && out.length < MAX_SEARCH_HITS);
+  return out.map(toPost);
+}
+
 export const reclassifyPost = (id: string) => api<{ reset: number }>(`/admin/posts/${encodeURIComponent(id)}/reclassify`, { method: 'POST' });
 
 export const putFeedback = (id: string, patch: FeedbackPatch) => api<null>(`/admin/posts/${encodeURIComponent(id)}/feedback`, { method: 'PUT', body: patch });
