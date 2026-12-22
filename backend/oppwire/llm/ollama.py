@@ -5,7 +5,7 @@ import base64
 import httpx
 
 from ..schemas import ClassificationOut
-from .base import (IMAGE_PROMPT, NotAuthenticated, PostView, ProviderError, ProviderStatus, ProviderUnavailable, RateLimited, UserPrefs,
+from .base import (IMAGE_PROMPT, NotAuthenticated, NotConfigured, PostView, ProviderError, ProviderStatus, ProviderUnavailable, RateLimited, UserPrefs,
                    ask_with_repair, http_error, model_names, response_schema, system_prompt, user_payload)
 from .openai_compat import retry_after
 
@@ -18,6 +18,10 @@ class OllamaProvider:
 
     def __init__(self, base_url: str | None = None, model: str | None = None, timeout: float = 300):
         self.base = (base_url or DEFAULT_BASE).rstrip("/")
+        try:
+            httpx.URL(self.base)
+        except httpx.InvalidURL:
+            raise NotConfigured("The base URL is not valid. Fix it in AI settings.") from None
         self.model = model or DEFAULT_MODEL
         self.timeout = timeout
 

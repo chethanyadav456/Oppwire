@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 
 import anthropic
+import httpx2  # the SDK's transport: its InvalidURL is not wrapped in AnthropicError
 
 from ..schemas import ClassificationOut
 from .base import (IMAGE_PROMPT, NotAuthenticated, NotConfigured, PostView, ProviderError, ProviderStatus, ProviderUnavailable, RateLimited,
@@ -19,8 +20,11 @@ class AnthropicAPIProvider:
         if not api_key:
             raise NotConfigured("No Anthropic API key stored. Add one in AI settings.")
         self.model = model or DEFAULT_MODEL
-        self._client = anthropic.AsyncAnthropic(api_key=api_key, timeout=timeout, max_retries=0, base_url=base_url or None,
-                                            http_client=http_client)
+        try:
+            self._client = anthropic.AsyncAnthropic(api_key=api_key, timeout=timeout, max_retries=0, base_url=base_url or None,
+                                                    http_client=http_client)
+        except httpx2.InvalidURL:  # the SDK parses the base URL eagerly, before any request
+            raise NotConfigured("The base URL is not valid. Fix it in AI settings.") from None
 
     @staticmethod
     def _map(e: Exception) -> ProviderError:

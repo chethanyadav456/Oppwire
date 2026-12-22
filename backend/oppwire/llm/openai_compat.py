@@ -22,6 +22,10 @@ class OpenAICompatibleProvider:
         self.name = name
         if not base_url or not model:
             raise NotConfigured("Base URL and model are required for an OpenAI-compatible provider.")
+        try:
+            httpx.URL(base_url)
+        except httpx.InvalidURL:
+            raise NotConfigured("The base URL is not valid. Fix it in AI settings.") from None
         self.base, self.model, self.timeout = base_url.rstrip("/"), model, timeout
         self._headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}  # LM Studio / vLLM run keyless
         self._json_schema_ok = True

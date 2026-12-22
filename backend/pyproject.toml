@@ -20,6 +20,7 @@ dependencies = [
   "onnxruntime<=1.23.2; sys_platform == 'darwin' and platform_machine == 'x86_64'",  # newer releases have no Intel Mac package
   "tokenizers",
   "huggingface-hub",
+  "httpx2>=2,<3",
 ]
 
 [dependency-groups]
