@@ -3,7 +3,7 @@ export { Kbd } from './Kbd';
 export { Icon } from './Icon';
 export { SourceGlyph } from './SourceGlyph';
 export { CategoryChip } from './CategoryChip';
-export { Tag } from './Tag';
+export { Tag, LocationTag } from './Tag';
 export { PriorityBars } from './PriorityBars';
 export { DeadlineChip } from './DeadlineChip';
 export { PostCard } from './PostCard';

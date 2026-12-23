@@ -8,6 +8,7 @@ import { Icon } from './Icon';
 import { MediaStrip } from './MediaStrip';
 import { SourceGlyph } from './SourceGlyph';
 import { Tabs } from './Tabs';
+import { LocationTag } from './Tag';
 import { Textarea } from './Textarea';
 import { Tooltip } from './Tooltip';
 import { WhyRanked } from './WhyRanked';
@@ -76,6 +77,7 @@ export const DetailPanel = forwardRef<HTMLElement, DetailPanelProps>(function De
         <div className="ow-card__meta">
           <CategoryChip category={post.category} />
           {post.daysLeft != null || post.hoursLeft != null || post.minutesLeft != null ? <DeadlineChip daysLeft={post.daysLeft} hoursLeft={post.hoursLeft} minutesLeft={post.minutesLeft} verb={post.deadlineVerb} date={post.date} /> : null}
+          {post.location ? <LocationTag>{post.location}</LocationTag> : null}
           {post.date ? <span className="ow-detail__date">{post.date}</span> : null}
         </div>
       </div>

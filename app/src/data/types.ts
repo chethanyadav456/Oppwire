@@ -2,9 +2,12 @@ import type { Category, IconName, Source } from '../ui';
 
 export type { Category, Source };
 
+export type OpportunityKind = 'job' | 'internship' | 'hackathon' | 'competition' | 'event' | 'workshop' | 'quiz';
+
 export interface Post {
   id: string;
   source: Source;
+  kind?: OpportunityKind | null;
   author: string;
   title?: string;
   summary: string;
@@ -104,4 +107,56 @@ export interface MediaView {
   ai_reading: boolean;
   last_error: string | null;
   last_video_error: string | null;
+}
+
+
+export interface CustomFeed {
+  id: string;
+  name: string;
+  icon: string;
+  sources: Source[];
+  categories: Category[];
+  kinds: OpportunityKind[];
+  query: string;
+  has_deadline: boolean;
+}
+
+export interface OpportunitySettings {
+  enabled: boolean;
+  interval_hours: number;
+  devfolio: { enabled: boolean };
+  unstop: { enabled: boolean };
+  luma: { enabled: boolean; local: boolean; places: string[] };
+}
+
+export interface OpportunitySourceStatus {
+  running: boolean;
+  last_started_at: string | null;
+  last_finished_at: string | null;
+  last_error: string | null;
+  seen: number;
+  accepted: number;
+  updated: number;
+  pages: number;
+  truncated: boolean;
+  duration_ms: number;
+}
+
+export interface OpportunityView {
+  settings: OpportunitySettings;
+  worker: {
+    running: boolean;
+    next_run_at: string | null;
+    sources: Record<'devfolio' | 'unstop' | 'luma', OpportunitySourceStatus>;
+  };
+}
+
+export interface LumaPlace {
+  slug: string;
+  name: string;
+  api_id: string | null;
+  event_count: number | null;
+  timezone: string | null;
+  latitude: number | null;
+  longitude: number | null;
 }

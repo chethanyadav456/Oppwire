@@ -1,4 +1,4 @@
-import type { BoostRule, PairedBrowser, Post, Preferences, Provider, SourceInfo } from './types';
+import type { BoostRule, CustomFeed, PairedBrowser, Post, Preferences, Provider, SourceInfo } from './types';
 
 const H = 3_600_000;
 const at = (hoursFromNow: number) => new Date(Date.now() + hoursFromNow * H).toISOString();
@@ -32,6 +32,12 @@ export const MOCK_POSTS: Post[] = [
     summary: 'Ten tips to grow your audience this week.', text: 'Ten tips to grow your audience this week.', tags: [], classifier: clf([], [], 60) },
   { ...base, id: 'm13', source: 'x', author: 'Hacktoberfest Hyd', title: 'Community hack night', category: 'event', priority: 2, deadline: at(-48), deadlineVerb: 'Starts', location: 'Hyderabad', seenAt: at(-96),
     summary: 'A casual evening of open-source hacking. RSVP closed two days ago.', text: 'Hack night this week. Bring a laptop.', tags: ['meetup'], classifier: clf(['meetup'], [], 70) },
+  { ...base, id: 'm14', source: 'devfolio', kind: 'hackathon', author: 'Devfolio', title: 'Global AI Agents Hackathon', category: 'opportunity', priority: 5, deadline: at(4 * 24), deadlineVerb: 'Closes', location: 'Online', seenAt: at(-3),
+    summary: 'Online hackathon for agentic developer tools. Teams of up to four, registration closes soon.', text: 'Global AI Agents Hackathon\nType: Hackathon\nMode: Online\nRegistration closes soon.', tags: ['hackathon', 'ai'], classifier: clf(['hackathon', 'ai'], ['deadline < 7 days → +2'], 91) },
+  { ...base, id: 'm15', source: 'unstop', kind: 'internship', author: 'Acme', title: 'Backend engineering internship', category: 'opportunity', priority: 4, deadline: at(9 * 24), deadlineVerb: 'Closes', location: 'Remote', seenAt: at(-7),
+    summary: 'Paid remote backend internship for students graduating in 2027.', text: 'Backend engineering internship\nType: Internship\nApplication closes soon.', tags: ['internship', 'backend'], classifier: clf(['internship', 'backend'], [], 85) },
+  { ...base, id: 'm16', source: 'luma', kind: 'event', author: 'Builders Club', title: 'AI builders meetup', category: 'event', priority: 3, deadline: at(32), deadlineVerb: 'Starts', location: 'Hyderabad', seenAt: at(-5),
+    summary: 'A free evening meetup with demos from local AI builders.', text: 'AI builders meetup\nType: Event\nRegistration: open.', tags: ['meetup', 'ai'], classifier: clf(['meetup', 'hyderabad'], [], 79) },
 ];
 
 export const LOW_PRIORITY_HIDDEN = 142;
@@ -41,6 +47,14 @@ export const MOCK_SOURCES: SourceInfo[] = [
   { source: 'x', enabled: true, lastSynced: '4h ago', postsToday: 9, health: 'ok' },
   { source: 'instagram', enabled: false, lastSynced: '3d ago', postsToday: 0, health: 'ok' },
   { source: 'youtube', enabled: true, lastSynced: '1d ago', postsToday: 3, health: 'ok' },
+  { source: 'devfolio', enabled: true, lastSynced: '1h ago', postsToday: 8, health: 'ok' },
+  { source: 'unstop', enabled: true, lastSynced: '1h ago', postsToday: 31, health: 'ok' },
+  { source: 'luma', enabled: true, lastSynced: '1h ago', postsToday: 4, health: 'ok' },
+];
+
+export const MOCK_CUSTOM_FEEDS: CustomFeed[] = [
+  { id: 'hackathons', name: 'Hackathons', icon: 'trophy', sources: ['devfolio', 'unstop'], categories: [], kinds: ['hackathon'], query: '', has_deadline: true },
+  { id: 'events', name: 'Events', icon: 'calendar', sources: [], categories: [], kinds: ['event'], query: '', has_deadline: true },
 ];
 
 export const MOCK_BROWSERS: PairedBrowser[] = [

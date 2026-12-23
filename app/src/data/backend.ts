@@ -1,6 +1,6 @@
 // Talks to the local Python backend. The Rust shell captures the one-time admin token and hands (port, token) over `backend_info`.
 import { invoke } from '@tauri-apps/api/core';
-import type { LearningView, LlmSettings, LlmTestResult, LlmView, MediaView, PairedBrowser, Post } from './types';
+import type { CustomFeed, LearningView, LlmSettings, LlmTestResult, LlmView, LumaPlace, MediaView, OpportunitySettings, OpportunityView, PairedBrowser, Post } from './types';
 import type { FeedbackPatch } from '../lib/feedbackSync';
 import { relAgo } from '../lib/time.ts';
 import { mediaSync } from '../lib/mediaSync.ts';
@@ -52,7 +52,7 @@ async function api<T>(path: string, init: { method?: string; body?: unknown } = 
 
 // ---- posts ----
 interface RawPost {
-  id: string; source: Post['source']; author: string; text: string; url: string | null; seen_at: string; media: { type: string }[];
+  id: string; kind: Post['kind']; source: Post['source']; author: string; text: string; url: string | null; seen_at: string; media: { type: string }[];
   media_text: string | null; media_status: Post['mediaStatus'];
   video_text: string | null; video_source: Post['videoSource']; video_status: Post['videoStatus'];
   classification: null | { provider: string; model: string | null; summary: string; category: Post['category']; priority: number; deadline: string | null; tags: string[]; confidence: number | null; error: string | null; corrected?: boolean; taste?: number };
@@ -60,13 +60,26 @@ interface RawPost {
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n).trimEnd()}…` : s);
 
+const LISTING_SOURCES = new Set<Post['source']>(['devfolio', 'unstop', 'luma']);
+
+/** Structured listings carry their place as a labeled line because posts have no separate location column. */
+function listedLocation(source: Post['source'], text: string): string | undefined {
+  if (!LISTING_SOURCES.has(source)) return undefined;
+  const line = text.split('\n').find((l) => l.startsWith('Location:'));
+  const value = line?.slice('Location:'.length).trim();
+  return value || undefined;
+}
+
 function toPost(r: RawPost): Post {
   const c = r.classification && !r.classification.error ? r.classification : null;
   const prio = Math.max(1, Math.min(5, c?.priority ?? 1)) as Post['priority'];
+  const classifiedTags = c?.tags ?? [];
+  const tags = r.kind && !classifiedTags.includes(r.kind) ? [r.kind, ...classifiedTags] : classifiedTags;
   return {
-    id: r.id, source: r.source, author: r.author || 'Unknown author', summary: c?.summary || clip(r.text, 220), text: r.text,
-    category: c?.category ?? 'noise', priority: prio, deadline: c?.deadline ?? null, deadlineVerb: c?.category === 'event' ? 'Starts' : 'Closes',
-    seenAt: r.seen_at, url: r.url, tags: c?.tags ?? [],
+    id: r.id, kind: r.kind ?? null, source: r.source, author: r.author || 'Unknown author', summary: c?.summary || clip(r.text, 220), text: r.text,
+    category: c?.category ?? 'noise', priority: prio, deadline: c?.deadline ?? null, deadlineVerb: c?.category === 'event' && r.kind !== 'workshop' ? 'Starts' : 'Closes',
+    location: listedLocation(r.source, r.text),
+    seenAt: r.seen_at, url: r.url, tags,
     media: (r.media ?? []).filter((m) => m.type === 'image' || m.type === 'video').map((m) => ({ kind: m.type as 'image' | 'video', alt: m.type === 'video' ? 'Video' : 'Image' })),
     classifier: c ? { provider: c.provider, model: c.model, confidence: c.confidence == null ? null : Math.round(c.confidence * 100), matched: c.tags, boosts: [], corrected: c.corrected, taste: c.taste } : null,
     error: r.classification?.error ?? null,
@@ -75,9 +88,9 @@ function toPost(r: RawPost): Post {
   };
 }
 
-const MAX_POSTS = 2000;
+const MAX_POSTS = 5000;
 
-/** Follows the keyset cursor so the feed is not capped at one page. shortcut: newest 2000 only, add server-side filtering past that. */
+/** Follows the keyset cursor so the feed is not capped at one page. shortcut: newest 5000 only, add server-side filtering past that. */
 export async function fetchPosts(): Promise<Post[]> {
   const out: RawPost[] = [];
   let cursor: string | null = null;
@@ -90,7 +103,7 @@ export async function fetchPosts(): Promise<Post[]> {
 }
 const MAX_SEARCH_HITS = 500;
 
-/** Server-side search across every post, however old. The feed only keeps the newest 2000 in memory, so text search past that window has to ask the backend. */
+/** Server-side search across every post, however old. The feed only keeps the newest 5000 in memory, so text search past that window has to ask the backend. */
 export async function searchPosts(q: string): Promise<Post[]> {
   const out: RawPost[] = [];
   let cursor: string | null = null;
@@ -138,3 +151,14 @@ export const getMedia = media.read;
 export const updateMedia = media.update;
 /** The app owns the blocked-author list; the backend needs a copy so it does not read their images. */
 export const syncBlockedAuthors = (blocked_authors: string[]) => media.update({ blocked_authors });
+
+// ---- custom sidebar feeds ----
+export const getCustomFeeds = async () => (await api<{ feeds: CustomFeed[] }>('/admin/custom-feeds')).feeds;
+export const putCustomFeeds = async (feeds: CustomFeed[]) => (await api<{ feeds: CustomFeed[] }>('/admin/custom-feeds', { method: 'PUT', body: { feeds } })).feeds;
+
+// ---- public opportunity-site collection ----
+export const getOpportunities = () => api<OpportunityView>('/admin/opportunities/settings');
+export const putOpportunities = (settings: OpportunitySettings) => api<OpportunityView>('/admin/opportunities/settings', { method: 'PUT', body: settings });
+export const syncOpportunities = (source?: 'devfolio' | 'unstop' | 'luma') =>
+  api<{ started: boolean; worker: OpportunityView['worker'] }>(`/admin/opportunities/sync${source ? `?source=${source}` : ''}`, { method: 'POST' });
+export const getLumaPlaces = () => api<{ places: LumaPlace[] }>('/admin/opportunities/luma-places');

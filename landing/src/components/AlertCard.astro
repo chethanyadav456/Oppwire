@@ -1,13 +1,13 @@
 ---
 // Same markup as app/src/ui/PostCard.tsx, styled by the app's bundle.css.
-import { AtSign, Briefcase, Camera, Play } from '@lucide/astro';
+import { AtSign, Briefcase, Camera, Globe, Play } from '@lucide/astro';
 import { sourceName, type Alert } from '../content/site';
 import Chip from './Chip.astro';
 import Deadline from './Deadline.astro';
 
 interface Props { alert: Alert }
 const { alert: a } = Astro.props;
-const Glyph = { linkedin: Briefcase, x: AtSign, instagram: Camera, youtube: Play }[a.source];
+const Glyph = { linkedin: Briefcase, x: AtSign, instagram: Camera, youtube: Play, devfolio: Globe, unstop: Globe, luma: Globe }[a.source];
 ---
 <div class="ow-card">
   <div class="ow-card__head">

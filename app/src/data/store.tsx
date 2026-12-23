@@ -1,13 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as backend from './backend';
-import { DEFAULT_PREFS, MOCK_BROWSERS, MOCK_POSTS, MOCK_RULES, MOCK_SOURCES } from './fixtures';
+import { DEFAULT_PREFS, MOCK_BROWSERS, MOCK_CUSTOM_FEEDS, MOCK_POSTS, MOCK_RULES, MOCK_SOURCES } from './fixtures';
 import { relAgo } from '../lib/time';
 import { applyRules, interestsFrom } from '../lib/rank';
-import type { BoostRule, PairedBrowser, Post, PostFlags, Preferences, SourceInfo } from './types';
+import type { BoostRule, CustomFeed, PairedBrowser, Post, PostFlags, Preferences, SourceInfo } from './types';
 import { getSetting, setSetting } from '../lib/settings';
 import { feedbackSync, judgement, pastFeedback, type Outbox } from '../lib/feedbackSync';
 import { ToastQueue } from '../lib/toastQueue';
 import type { Category } from '../ui';
+import { ALL_SOURCES } from '../lib/sources';
 
 export interface ToastItem { id: number; title: string; body?: string; tone?: 'neutral' | 'ok' | 'warn' | 'error'; undo?: () => void }
 
@@ -28,6 +29,10 @@ interface Store {
   sources: SourceInfo[];
   /** Hides a source's posts in this app. The extension has its own per-site switch. */
   setSourceEnabled: (s: SourceInfo['source'], on: boolean) => void;
+  customFeeds: CustomFeed[];
+  saveCustomFeed: (feed: CustomFeed) => Promise<void>;
+  deleteCustomFeed: (id: string) => Promise<void>;
+  moveCustomFeed: (id: string, delta: -1 | 1) => Promise<void>;
   prefs: Preferences;
   setPrefs: (p: Preferences) => void;
   rules: BoostRule[];
@@ -70,6 +75,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [liveDevices, setLiveDevices] = useState<PairedBrowser[]>([]);
   const [mockDevices, setMockDevices] = useState<PairedBrowser[]>(MOCK_BROWSERS);
   const [mockSources, setMockSources] = useState<SourceInfo[]>(MOCK_SOURCES);
+  const [liveCustomFeeds, setLiveCustomFeeds] = useState<CustomFeed[]>([]);
+  const [mockCustomFeeds, setMockCustomFeeds] = useState<CustomFeed[]>(MOCK_CUSTOM_FEEDS);
   const [hiddenSources, setHiddenSources] = useState<string[]>(() => getSetting('hiddenSources', []));
   // Sample prefs and rules only in mock mode: live mode must start empty, or invented keywords would be pushed to the classifier.
   const [prefs, setPrefsState] = useState<Preferences>(() => getSetting('prefs', mode === 'live' ? EMPTY_PREFS : DEFAULT_PREFS));
@@ -126,9 +133,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (!(await backend.health())) { if (!stop) { setConnection('offline'); setPostsLoading(false); } return; }
         try {
           await outbox.flush(); // first, so the posts fetched next already reflect it
-          const [p, d, llm, media] = await Promise.all([backend.fetchPosts(), backend.fetchDevices(), backend.getLlm(), backend.getMedia()]);
+          const [p, d, llm, media, custom] = await Promise.all([backend.fetchPosts(), backend.fetchDevices(), backend.getLlm(), backend.getMedia(), backend.getCustomFeeds()]);
           if (stop) return;
-          setLivePosts(p); setLiveDevices(d); setAiError(llm.worker.last_error);
+          setLivePosts(p); setLiveDevices(d); setLiveCustomFeeds(custom); setAiError(llm.worker.last_error);
           if (adopt.current) {
             // Show what the backend already knows instead of blanks, keeping anything typed before it answered.
             const edited = prefsSaved.current;
@@ -208,6 +215,35 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (live) { await backend.revokeDevice(id); await refreshDevices(); } else setMockDevices((d) => d.filter((x) => x.id !== id));
   }, [live, refreshDevices]);
 
+  const customFeeds = live ? liveCustomFeeds : mockCustomFeeds;
+  const writeCustomFeeds = useCallback(async (next: CustomFeed[]) => {
+    const before = live ? liveCustomFeeds : mockCustomFeeds;
+    if (live) setLiveCustomFeeds(next); else setMockCustomFeeds(next);
+    if (!live) return;
+    try {
+      setLiveCustomFeeds(await backend.putCustomFeeds(next));
+    } catch (e) {
+      setLiveCustomFeeds(before);
+      throw e;
+    }
+  }, [live, liveCustomFeeds, mockCustomFeeds]);
+  const saveCustomFeed = useCallback(async (feed: CustomFeed) => {
+    const exists = customFeeds.some((f) => f.id === feed.id);
+    const next = exists ? customFeeds.map((f) => (f.id === feed.id ? feed : f)) : [...customFeeds, feed];
+    await writeCustomFeeds(next);
+  }, [customFeeds, writeCustomFeeds]);
+  const deleteCustomFeed = useCallback(async (id: string) => {
+    await writeCustomFeeds(customFeeds.filter((f) => f.id !== id));
+  }, [customFeeds, writeCustomFeeds]);
+  const moveCustomFeed = useCallback(async (id: string, delta: -1 | 1) => {
+    const index = customFeeds.findIndex((f) => f.id === id);
+    const target = index + delta;
+    if (index < 0 || target < 0 || target >= customFeeds.length) return;
+    const next = [...customFeeds];
+    [next[index], next[target]] = [next[target], next[index]];
+    await writeCustomFeeds(next);
+  }, [customFeeds, writeCustomFeeds]);
+
   const dismissToast = useCallback((id: number) => { toastQueue.current?.dismiss(id); }, []);
   const setToastHovered = useCallback((id: number, hovered: boolean) => { toastQueue.current?.setHovered(id, hovered); }, []);
   const setToastFocused = useCallback((id: number, focused: boolean) => { toastQueue.current?.setFocused(id, focused); }, []);
@@ -222,7 +258,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const sources = useMemo<SourceInfo[]>(() => {
     if (!live) return mockSources;
     // Derived from stored posts. The backend does not track extractor health, so every source reads ok.
-    return MOCK_SOURCES.map(({ source }) => {
+    return ALL_SOURCES.map((source) => {
       const mine = livePosts.filter((p) => p.source === source);
       const latest = mine.reduce((m, p) => Math.max(m, Date.parse(p.seenAt)), 0);
       return { source, enabled: !hiddenSources.includes(source), lastSynced: latest ? `${relAgo(new Date(latest).toISOString())} ago` : 'never', postsToday: mine.filter((p) => Date.now() - Date.parse(p.seenAt) < 86_400_000).length, health: 'ok' as const };
@@ -231,10 +267,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // Memoized, so consumers only re-render when something they can read has changed.
   const value = useMemo<Store>(() => ({
     mode, connection, retryIn, backendError, posts, postsLoading, flags, setFlag, correct,
-    devices, refreshDevices, removeDevice, sources, setSourceEnabled, prefs, setPrefs, rules, setRules,
-    aiError, setAiError, toasts, toast, dismissToast, setToastHovered, setToastFocused,
+    devices, refreshDevices, removeDevice, sources, setSourceEnabled, customFeeds, saveCustomFeed, deleteCustomFeed, moveCustomFeed,
+    prefs, setPrefs, rules, setRules, aiError, setAiError, toasts, toast, dismissToast, setToastHovered, setToastFocused,
   }), [mode, connection, retryIn, backendError, posts, postsLoading, flags, setFlag, correct,
-    devices, refreshDevices, removeDevice, sources, setSourceEnabled, prefs, setPrefs, rules, setRules,
-    aiError, toasts, toast, dismissToast, setToastHovered, setToastFocused]);
+    devices, refreshDevices, removeDevice, sources, setSourceEnabled, customFeeds, saveCustomFeed, deleteCustomFeed, moveCustomFeed,
+    prefs, setPrefs, rules, setRules, aiError, toasts, toast, dismissToast, setToastHovered, setToastFocused]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

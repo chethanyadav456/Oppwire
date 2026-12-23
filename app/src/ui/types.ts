@@ -5,11 +5,11 @@ import type { ReactNode, ButtonHTMLAttributes, InputHTMLAttributes } from 'react
 export type IconName =
   | 'briefcase' | 'at-sign' | 'camera' | 'play' | 'external-link' | 'bookmark' | 'x' | 'check'
   | 'clock' | 'calendar' | 'triangle-alert' | 'wifi-off' | 'inbox' | 'refresh-cw' | 'key-round'
-  | 'cpu' | 'search' | 'chevron-down' | 'eye-off' | 'link' | 'circle-check' | 'circle-x' | 'info' | 'radio'
+  | 'cpu' | 'search' | 'chevron-down' | 'chevron-up' | 'eye-off' | 'link' | 'circle-check' | 'circle-x' | 'info' | 'radio'
   | 'sun' | 'list' | 'table-2' | 'plug' | 'copy' | 'command' | 'arrow-right' | 'chevron-left' | 'chevron-right'
   | 'filter' | 'corner-down-left' | 'settings' | 'bookmark-check' | 'sliders-horizontal'
-  | 'image' | 'plus' | 'globe' | 'monitor' | 'moon' | 'download' | 'pencil' | 'rotate-ccw' | 'tag' | 'ban' | 'map-pin' | 'trending-up' | 'file-text' | 'trash-2';
-export type Source = 'linkedin' | 'x' | 'instagram' | 'youtube';
+  | 'image' | 'plus' | 'globe' | 'trophy' | 'code' | 'graduation-cap' | 'monitor' | 'moon' | 'download' | 'pencil' | 'rotate-ccw' | 'tag' | 'ban' | 'map-pin' | 'trending-up' | 'file-text' | 'trash-2';
+export type Source = 'linkedin' | 'x' | 'instagram' | 'youtube' | 'devfolio' | 'unstop' | 'luma';
 export type Category = 'opportunity' | 'event' | 'concept' | 'news' | 'noise';
 
 export interface IconProps { name: IconName; size?: number; strokeWidth?: number; isSpinning?: boolean; title?: string; className?: string; }
@@ -25,7 +25,7 @@ export interface DeadlineChipProps { daysLeft?: number; hoursLeft?: number; minu
 export interface PostCardProps {
   source: Source; author: string; seenAgo?: string; title?: string; summary?: string; category: Category;
   priority: 1 | 2 | 3 | 4 | 5; daysLeft?: number; hoursLeft?: number; minutesLeft?: number; deadlineVerb?: 'Closes' | 'Starts';
-  tags?: string[]; isNew?: boolean; isSaved?: boolean; isCompact?: boolean;
+  location?: string; tags?: string[]; isNew?: boolean; isSaved?: boolean; isCompact?: boolean;
   state?: 'default' | 'hover' | 'selected' | 'dismissed';
   /** App addition: marks the row for the keyboard-selection focus in its dismissed state. */
   isSelected?: boolean;
@@ -82,7 +82,7 @@ export interface CommandItem { label: string; icon?: IconName; source?: Source; 
 export interface CommandPaletteProps { groups: { label: string; items: CommandItem[] }[]; activeIndex?: number; defaultQuery?: string; placeholder?: string; /** App addition: called after an item runs and on Esc. */ onClose?: () => void; }
 
 
-export interface SourceRowProps { source: Source; lastSynced?: string; postsToday?: number; health?: 'ok' | 'degraded' | 'broken'; healthLabel?: string; isEnabled?: boolean; isDefaultEnabled?: boolean; onToggle?: (on: boolean) => void; }
+export interface SourceRowProps { source: Source; lastSynced?: string; postsToday?: number; health?: 'ok' | 'degraded' | 'broken'; healthLabel?: string; isEnabled?: boolean; isDefaultEnabled?: boolean; onToggle?: (on: boolean) => void; action?: ReactNode; }
 export interface BrowserRowProps { name: string; meta?: string; isOnline?: boolean; lastSeen?: string; isCurrent?: boolean; icon?: IconName; onRevoke?: () => void; isDefaultConfirming?: boolean; }
 export interface SyncIndicatorProps { state: 'idle' | 'syncing' | 'queued' | 'offline'; count?: number; detail?: string; title?: string; onClick?: () => void; }
 export interface ChipInputProps { label?: string; value?: string[]; defaultValue?: string[]; onChange?: (v: string[]) => void; placeholder?: string; hint?: string; tone?: 'default' | 'block'; }

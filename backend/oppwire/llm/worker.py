@@ -72,7 +72,7 @@ def _view(p: Post) -> PostView:
         head = p.text[:min(2000, MAX_POST_CHARS - len(image) - min(len(video), 1000))]
         video = _keep_ends(video, MAX_POST_CHARS - len(head) - len(image))
         text = (head + image + video)[:MAX_POST_CHARS]
-    return PostView(id=p.id, source=p.source, author=p.author, text=text, posted_at=p.posted_at)
+    return PostView(id=p.id, source=p.source, author=p.author, text=text, posted_at=p.posted_at, kind=p.kind)
 
 
 def write_classification(db: Session, post_id: str, c: ClassificationOut, provider: str, model: str | None) -> None:
@@ -217,7 +217,13 @@ class Worker:
         def save(db):
             for v in self._unchanged(db, batch):
                 if v.id in got:
-                    write_classification(db, v.id, got[v.id], s.provider, model)
+                    result = got[v.id]
+                    if v.kind:
+                        # Listings keep their canonical titles as display summaries even when a provider ranks them.
+                        title = next((line.strip() for line in v.text.splitlines() if line.strip()), "")
+                        if title:
+                            result = result.model_copy(update={"summary": title[:500]})
+                    write_classification(db, v.id, result, s.provider, model)
                 else:
                     write_error(db, v.id, s.provider, model, "provider returned no result for this post")
             db.commit()

@@ -6,8 +6,9 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-Source = Literal["instagram", "linkedin", "x", "youtube"]
+Source = Literal["instagram", "linkedin", "x", "youtube", "devfolio", "unstop", "luma"]
 Category = Literal["opportunity", "event", "concept", "news", "noise"]
+OpportunityKind = Literal["job", "internship", "hackathon", "competition", "event", "workshop", "quiz"]
 
 
 def post_id(source: str, native_id: str) -> str:
@@ -35,6 +36,7 @@ class PostIn(BaseModel):
     model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
     source: Source
     native_id: str = Field(min_length=1, max_length=256)
+    kind: OpportunityKind | None = None
     author: str = Field("", max_length=256)
     author_url: str | None = Field(None, max_length=2048)
     text: str = Field("", max_length=20_000)
@@ -101,6 +103,34 @@ class ClassificationOut(BaseModel):
     confidence: float = Field(ge=0, le=1)
 
 
+class CustomFeed(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")
+    name: str = Field(min_length=1, max_length=48)
+    icon: str = Field("list", min_length=1, max_length=32)
+    sources: list[Source] = Field(default_factory=list, max_length=7)
+    categories: list[Category] = Field(default_factory=list, max_length=5)
+    kinds: list[OpportunityKind] = Field(default_factory=list, max_length=7)
+    query: str = Field("", max_length=100)
+    has_deadline: bool = False
+
+    @field_validator("sources", "categories", "kinds")
+    @classmethod
+    def _unique(cls, values: list[str]) -> list[str]:
+        return list(dict.fromkeys(values))
+
+
+class CustomFeedsDocument(BaseModel):
+    feeds: list[CustomFeed] = Field(default_factory=list, max_length=20)
+
+    @model_validator(mode="after")
+    def _ids(self):
+        ids = [feed.id for feed in self.feeds]
+        if len(ids) != len(set(ids)):
+            raise ValueError("custom feed ids must be unique")
+        return self
+
+
 class FeedbackIn(BaseModel):
     """Only the fields sent are changed. A null category removes the correction."""
 
@@ -121,6 +151,7 @@ class PostOut(BaseModel):
     id: str
     source: str
     native_id: str
+    kind: str | None
     author: str
     author_url: str | None
     text: str

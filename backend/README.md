@@ -19,6 +19,7 @@ uv run python -m oppwire            # run standalone (port from config or OPPWIR
 | `oppwire/llm/` | Classification providers: the local model plus OpenAI-compatible, Ollama, Anthropic and Claude CLI adapters |
 | `oppwire/llm/worker.py` | The classify loop: batches posts through the configured provider |
 | `oppwire/media/` | Media workers: image download and OCR, video download, captions and transcription |
+| `oppwire/opportunities/` | Public listing collectors for Devfolio, Unstop and Luma, their settings and their polling worker |
 | `oppwire/learn/` | The in-house embedding model the classifier trains from your feedback |
 | `oppwire/deps.py` | FastAPI dependencies, including token auth |
 | `scripts/eval_classifier.py` | Checks the local model still beats the keyword rules |

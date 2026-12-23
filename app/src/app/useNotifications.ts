@@ -3,10 +3,11 @@ import { isPermissionGranted, requestPermission, sendNotification } from '@tauri
 import { inTauri } from '../data/backend';
 import { useStore } from '../data/store';
 import { getSetting, setSetting } from '../lib/settings';
+import { dueNotifications, notificationsToSend, type NotifySettings } from '../lib/notificationPlan';
 
-export interface NotifySettings { on: boolean; minPriority: number; leadHours: number }
+export type { NotifySettings } from '../lib/notificationPlan';
 export const NOTIFY_DEFAULTS: NotifySettings = { on: true, minPriority: 4, leadHours: 24 };
-const KEEP = 500;
+const KEEP = 10_000;
 
 /** Desktop notifications for new high-priority posts and close deadlines. Each post notifies once per kind. */
 export function useNotifications() {
@@ -18,20 +19,10 @@ export function useNotifications() {
       if (!cfg.on || !posts.length) return;
       const seen = getSetting<string[] | null>('notified', null);
       const done = new Set(seen ?? []);
-      const now = Date.now();
-      const due: { key: string; title: string; body: string }[] = [];
-      for (const p of posts) {
-        if (p.category === 'noise' || p.priority < cfg.minPriority) continue;
-        const name = p.title ?? p.summary;
-        if (!done.has(p.id)) due.push({ key: p.id, title: `New P${p.priority} from ${p.author}`, body: name });
-        const t = p.deadline ? Date.parse(p.deadline) : NaN;
-        if (t > now && t - now <= cfg.leadHours * 3_600_000 && !done.has(`${p.id}@${p.deadline}`)) {
-          due.push({ key: `${p.id}@${p.deadline}`, title: `${p.deadlineVerb} soon`, body: name });
-        }
-      }
+      const due = dueNotifications(posts, cfg, done);
       // First run: what is already in the feed is not news.
       const send = seen !== null && (await isPermissionGranted() || (await requestPermission()) === 'granted');
-      if (send) due.forEach((d) => sendNotification({ title: d.title, body: d.body }));
+      if (send) notificationsToSend(due).forEach((d) => sendNotification({ title: d.title, body: d.body }));
       if (seen === null || due.length) setSetting('notified', [...done, ...due.map((d) => d.key)].slice(-KEEP));
     };
     void run().catch(() => {/* notifications unavailable: the feed still works */});

@@ -6,6 +6,7 @@ import { composeCondition, INTEREST_LIMIT, interestTotal, matchesRule, parseCond
 import type { BoostRule as BoostRuleType } from '../data/types';
 import { downloadText } from '../lib/export';
 import { parsePrefsBackup, prefsBackupToJSON } from '../lib/prefsBackup';
+import { ALL_SOURCES, SOURCE_NAMES } from '../lib/sources';
 import { useTheme, type ThemePref } from '../lib/theme';
 import { BoostRule, Button, ChipInput, Dialog, EmptyState, RadioGroup, Select, Slider, Switch, TextField } from '../ui';
 
@@ -107,8 +108,7 @@ const FIELDS: { value: Clause['field']; label: string }[] = [
   { value: 'author', label: 'Author' }, { value: 'source', label: 'Source' }, { value: 'deadline', label: 'Deadline' },
 ];
 const CATEGORY_OPTIONS = ['opportunity', 'event', 'concept', 'news', 'noise'].map((c) => ({ value: c, label: c[0].toUpperCase() + c.slice(1) }));
-const SOURCE_NAMES: Record<string, string> = { linkedin: 'LinkedIn', x: 'X', instagram: 'Instagram', youtube: 'YouTube' };
-const SOURCE_OPTIONS = ['linkedin', 'x', 'instagram', 'youtube'].map((s) => ({ value: s, label: SOURCE_NAMES[s] }));
+const SOURCE_OPTIONS = ALL_SOURCES.map((s) => ({ value: s, label: SOURCE_NAMES[s] }));
 
 function ClauseValue({ clause, onChange }: { clause: Clause; onChange: (value: string) => void }) {
   if (clause.field === 'category') return <Select label="Value" selected={[clause.value]} onChange={(v) => onChange(v[0])} options={CATEGORY_OPTIONS} />;

@@ -15,12 +15,13 @@ from sqlalchemy.orm import Session
 from ..llm.base import PROMPT_PATH, UserPrefs
 from ..llm.builtin import classify_builtin
 from ..llm.worker import _view
-from ..models import Classification, Embedding, Feedback, Post
+from ..models import Classification, Embedding, Feedback, Post, Setting
 from .embedder import load_embedder
 from .model import LogReg, fit
 
 log = logging.getLogger("oppwire.learn")
 SEED_PATH = PROMPT_PATH.parent / "seed_posts.jsonl"
+STAMP_KEY = "learn_stamp"
 CHUNK = 128
 MAX_LABELLED = 5000
 MIN_EACH = 5  # kept and dismissed posts needed before ordering learns anything
@@ -40,6 +41,7 @@ class Learner:
         self.category_head: LogReg | None = None
         self.taste_head: LogReg | None = None
         self.stamp = None
+        self._stamp_loaded = False
         self._seeds: tuple[list[str], np.ndarray] | None = None
 
     def load(self) -> None:
@@ -60,18 +62,44 @@ class Learner:
         new = self._embed(db)
         stats["embedded"] = len(new)
         stamp = self._stamp(db)
-        retrain = stamp != self.stamp or self.category_head is None
+        if not self._stamp_loaded:
+            # Rows in the database reflect the stamp persisted by the last completed step, so a plain restart has
+            # nothing to rescore. Drift means feedback was never applied (written just before shutdown, say).
+            self._stamp_loaded = True
+            self.stamp = self._persisted_stamp(db)
+        labels_changed = stamp != self.stamp
+        retrain = labels_changed or self.category_head is None  # the heads are in memory, so they always train at startup
         if retrain:
             self._train(db)
             db.rollback()  # discard the read snapshot if another session committed during training
-        only = None if retrain else new  # None means every post
-        if retrain and self.taste_head is None:
+        only = None if labels_changed else new  # None means every post
+        if labels_changed and self.taste_head is None:
             self._clear_taste(db)  # including posts that have no vector at the moment
         self._set_taste(db, only)
         stats["rescored"] = self._rescore(db, prefs, only)
+        self._persist_stamp(db, stamp)  # commits with the rescore, so the two never disagree
         db.commit()
         self.stamp, stats["retrained"] = stamp, retrain
         return stats
+
+    def _persisted_stamp(self, db: Session) -> tuple | None:
+        row = db.get(Setting, STAMP_KEY)
+        value = row.value if row else None
+        if not isinstance(value, list) or len(value) != 5 or value[0] != self.embedder.name:
+            return None
+        try:
+            return (int(value[1]), value[2] if isinstance(value[2], str) else None, int(value[3]),
+                    value[4] if value[4] is None else int(value[4]))
+        except (TypeError, ValueError):
+            return None
+
+    def _persist_stamp(self, db: Session, stamp: tuple) -> None:
+        value = [self.embedder.name, *stamp]
+        if row := db.get(Setting, STAMP_KEY):
+            if row.value != value:  # an unchanged stamp is the common case; rewriting it would churn the WAL every pass
+                row.value = value
+        else:
+            db.add(Setting(key=STAMP_KEY, value=value))
 
     def _embed(self, db: Session) -> list[str]:
         name = self.embedder.name
@@ -93,14 +121,15 @@ class Learner:
         return done
 
     def _stamp(self, db: Session) -> tuple:
-        """Changes whenever the training labels do: new feedback, a new provider answer, or a labelled post embedded."""
+        """Changes whenever the training labels do: new feedback, a new provider answer, or a labelled post embedded.
+        JSON-safe (the datetime is a string) so the value survives a roundtrip through the settings table unchanged."""
         mine = Embedding.model == self.embedder.name
         said = db.execute(select(func.count(), func.max(Feedback.updated_at))
                           .join(Embedding, and_(Embedding.post_id == Feedback.post_id, mine))).one()
         judged = db.execute(select(func.count(), func.max(Classification.id))
                             .join(Embedding, and_(Embedding.post_id == Classification.post_id, mine))
                             .where(Classification.provider != "builtin", Classification.error.is_(None))).one()
-        return (*said, *judged)
+        return (said[0], said[1].isoformat() if said[1] else None, *judged)
 
     def _train(self, db: Session) -> None:
         mine = Embedding.model == self.embedder.name
@@ -161,11 +190,11 @@ class Learner:
             db.execute(update(Post), changed)
 
     def _rescore(self, db: Session, prefs: UserPrefs, only: list[str] | None) -> int:
-        """Rewrites current built-in results in place. A provider's result is not current-and-builtin, so it is left alone."""
+        """Rewrites current built-in results in place. Provider results and source-verified listings are left alone."""
         stmt = (select(Post, Classification, Embedding.vector)
                 .join(Classification, and_(Classification.post_id == Post.id, Classification.is_current.is_(True)))
                 .join(Embedding, and_(Embedding.post_id == Post.id, Embedding.model == self.embedder.name))
-                .where(Classification.provider == "builtin"))
+                .where(Classification.provider == "builtin", Post.kind.is_(None)))
         if only is not None:
             stmt = stmt.where(or_(Classification.model.is_(None), Post.id.in_(only)))
         rows = db.execute(stmt).all()

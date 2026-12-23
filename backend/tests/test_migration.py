@@ -111,3 +111,24 @@ def test_0005_adds_feedback_and_downgrades(tmp_path):
     assert "taste" not in {col["name"] for col in sa.inspect(engine).get_columns("posts")}
     with engine.connect() as c:
         assert c.execute(sa.text("SELECT count(*) FROM classifications")).scalar() == 1
+
+
+def test_0006_adds_kind_and_downgrades(tmp_path):
+    engine = make_engine(f"sqlite:///{tmp_path / 'm.db'}")
+    cfg = AlembicConfig()
+    cfg.set_main_option("script_location", str(Path(__file__).parents[1] / "oppwire" / "migrations"))
+
+    def run(rev, step=command.upgrade):
+        with engine.begin() as c:
+            cfg.attributes["connection"] = c
+            step(cfg, rev)
+
+    run("head")
+    assert "kind" in {col["name"] for col in sa.inspect(engine).get_columns("posts")}
+    with engine.begin() as c:
+        c.execute(sa.text("INSERT INTO posts (id, source, native_id, kind, author, text, media, seen_at, extractor_version, ingested_at) "
+                          "VALUES ('p1', 'devfolio', '1', 'hackathon', 'a', 'hello', '[]', '2026-01-01', '1', '2026-01-01')"))
+    run("0005", command.downgrade)
+    assert "kind" not in {col["name"] for col in sa.inspect(engine).get_columns("posts")}
+    with engine.connect() as c:
+        assert c.execute(sa.text("SELECT text FROM posts")).scalar() == "hello"

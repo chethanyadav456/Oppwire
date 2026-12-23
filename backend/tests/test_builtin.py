@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
@@ -81,3 +81,37 @@ def test_written_dates_relative_to_post(text, expected):
 
 def test_yearless_date_needs_a_reference():
     assert c("Registration closes 12 March").deadline is None
+
+
+def test_iso_datetime_deadline_preserves_time_and_timezone():
+    d = c("Hackathon. Registration closes: 2027-01-01T18:30:00+05:30").deadline
+    assert d == datetime(2027, 1, 1, 18, 30, tzinfo=timezone(timedelta(hours=5, minutes=30)))
+
+
+def test_structured_kind_classifies_public_listings():
+    job = c("Operations Manager\nType: Job\nApplication closes: 2027-01-06T00:00:00+05:30", )
+    object.__setattr__(job, "id", "1")  # satisfy the frozen schema without changing classification behavior
+    post = PostView(id="2", source="unstop", text="Operations Manager\nType: Job", kind="job")
+    out = classify_builtin(post, UserPrefs())
+    assert out.category == "opportunity"
+    post = PostView(id="3", source="luma", text="Builders meetup\nType: Event", kind="event")
+    assert classify_builtin(post, UserPrefs()).category == "event"
+
+
+def test_structured_listing_summary_uses_the_canonical_title():
+    text = "AI Hackathon\nType: Hackathon\nRegistration closes: 2027-01-01T00:00:00+00:00\nLocation: Online\nBuild agent tools with a team."
+    post = PostView(id="4", source="devfolio", text=text, kind="hackathon")
+    assert classify_builtin(post, UserPrefs()).summary == "AI Hackathon"
+
+
+def test_spam_words_do_not_hide_curated_structured_listings():
+    text = "AI Hackathon\nType: Hackathon\nRegistration closes: 2027-01-01T00:00:00+00:00\nSponsored tracks and prizes. Click here for the handbook."
+    post = PostView(id="5", source="unstop", text=text, kind="hackathon")
+    out = classify_builtin(post, UserPrefs())
+    assert (out.category, out.priority) == ("opportunity", 4)
+
+
+def test_blocked_words_still_hide_structured_listings():
+    post = PostView(id="6", source="unstop", text="Crypto Hackathon\nType: Hackathon", kind="hackathon")
+    out = classify_builtin(post, UserPrefs(avoid=["crypto"]))
+    assert (out.category, out.priority) == ("noise", 1)

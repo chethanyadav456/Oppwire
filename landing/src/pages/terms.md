@@ -35,7 +35,7 @@ To the extent the law allows, Chethan Yadav and the contributors are not liable 
 
 ## Other services
 
-Oppwire is not affiliated with or endorsed by Instagram, LinkedIn, X, YouTube or any other platform. Their names and marks belong to their owners. Links and optional AI providers have their own terms.
+Oppwire is not affiliated with or endorsed by Instagram, LinkedIn, X, YouTube, Devfolio, Unstop, Luma or any other platform. Their names and marks belong to their owners. Links and optional AI providers have their own terms.
 
 ## Governing law
 

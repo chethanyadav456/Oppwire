@@ -7,7 +7,14 @@ import Brand from './Brand.astro';
   <div class="wrap text-center">
     <h2 id="sources-title" class="text-sm font-medium text-muted">{sources.title}</h2>
     <ul class="mt-6 flex flex-wrap items-center justify-center gap-x-10 gap-y-5 text-lg font-medium">
-      {sources.live.map((s) => <li class="flex items-center gap-2.5"><Brand name={s} size={24} />{sourceName[s]}</li>)}
+      {sources.live.map((s) => (
+        <li class="flex items-center gap-2.5">
+          {s === 'devfolio' || s === 'unstop' || s === 'luma'
+            ? <span class={`opportunity-mark opportunity-mark--${s}`} aria-hidden="true">{s === 'devfolio' ? 'DF' : s === 'unstop' ? 'UN' : 'LU'}</span>
+            : <Brand name={s} size={24} />}
+          {sourceName[s]}
+        </li>
+      ))}
     </ul>
     <ul class="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-3 text-sm text-faint">
       <li class="font-mono text-xs">{sources.soonLabel}</li>
@@ -23,3 +30,22 @@ import Brand from './Brand.astro';
     </ul>
   </div>
 </section>
+
+<style>
+  .opportunity-mark {
+    align-items: center;
+    border-radius: 6px;
+    color: #fff;
+    display: inline-flex;
+    font-size: 9px;
+    font-weight: 700;
+    height: 24px;
+    justify-content: center;
+    letter-spacing: .02em;
+    width: 24px;
+  }
+
+  .opportunity-mark--devfolio { background: #c4573c; }
+  .opportunity-mark--unstop { background: #354da1; }
+  .opportunity-mark--luma { background: #6750a4; }
+</style>

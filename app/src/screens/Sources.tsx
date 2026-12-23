@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { relAgo } from '../lib/time';
+import { BROWSER_SOURCES } from '../lib/sources';
 import { useStore } from '../data/store';
 import { Banner, BrowserRow, Button, EmptyState, SourceRow, StatusPill } from '../ui';
 import { PairingDialog } from './PairingDialog';
+import { OpportunitySources } from './OpportunitySources';
 
 export function Sources() {
   const { sources, setSourceEnabled, devices, removeDevice, connection, retryIn, toast, posts, mode } = useStore();
@@ -19,13 +21,15 @@ export function Sources() {
       <section className="section" aria-label="Sources">
         <h2 className="overline">Sources</h2>
         <div className="panel">
-          {sources.map((s) => (
+          {sources.filter((s) => BROWSER_SOURCES.includes(s.source)).map((s) => (
             <SourceRow key={s.source} {...s} isEnabled={s.enabled} onToggle={(on) => setSourceEnabled(s.source, on)}
               healthLabel={s.health === 'broken' ? 'Extractor broken' : s.healthLabel} />
           ))}
         </div>
-        <p className="body-sm screen__sub">{mode === 'live' ? 'Counts come from stored posts. Turning a source off hides its posts here; pause collection itself from the extension popup.' : 'Sample data.'}</p>
+        <p className="body-sm screen__sub">{mode === 'live' ? 'Counts come from stored posts. Turning a browser source off hides its posts here; pause collection itself from the extension popup.' : 'Sample data.'}</p>
       </section>
+
+      <OpportunitySources />
 
       <section className="section" aria-label="Paired browsers">
         <h2 className="overline">Paired browsers</h2>

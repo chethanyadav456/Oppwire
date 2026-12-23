@@ -11,7 +11,7 @@ from typing import Protocol
 
 from pydantic import BaseModel, Field, ValidationError
 
-from ..schemas import ClassificationOut
+from ..schemas import ClassificationOut, OpportunityKind
 
 type JSON = dict[str, JSON] | list[JSON] | str | int | float | bool | None
 
@@ -73,6 +73,7 @@ class PostView(BaseModel):
     author: str = ""
     text: str = ""
     posted_at: datetime | None = None
+    kind: OpportunityKind | None = None
 
 
 class ProviderStatus(BaseModel):
@@ -146,7 +147,7 @@ def user_payload(posts: list[PostView], prefs: UserPrefs) -> str:
             "preferences": prefs.model_dump(),
             "posts": [
                 {"id": p.id, "source": p.source, "author": p.author, "posted_at": p.posted_at.isoformat() if p.posted_at else None,
-                 "text": p.text[:MAX_POST_CHARS]}
+                 "kind": p.kind, "text": p.text[:MAX_POST_CHARS]}
                 for p in posts
             ],
         },

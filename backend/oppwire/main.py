@@ -20,7 +20,16 @@ from .llm.secrets_store import SecretStore
 from .llm.worker import Worker
 from .media.video_worker import VideoWorker
 from .media.worker import MediaWorker
-from .routes import admin, ingest, llm_admin, media_admin, pairing
+from .opportunities.worker import OpportunityWorker
+from .routes import (
+    admin,
+    custom_feeds,
+    ingest,
+    llm_admin,
+    media_admin,
+    opportunity_admin,
+    pairing,
+)
 
 log = logging.getLogger("oppwire.http")
 
@@ -36,10 +45,11 @@ def create_app(config: Config, admin_token: str, secrets: SecretStore | None = N
     worker = Worker(session_factory, secrets, learner=learner)
     media_worker = MediaWorker(session_factory, secrets)
     video_worker = VideoWorker(session_factory)
+    opportunity_worker = OpportunityWorker(session_factory)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
-        loops = (worker, media_worker, video_worker) if config.run_worker else ()
+        loops = (worker, media_worker, video_worker, opportunity_worker) if config.run_worker else ()
         if config.run_worker:  # a daemon thread: a first-run download must not hold up startup or shutdown
             threading.Thread(target=learner.load, daemon=True).start()
         tasks = [asyncio.create_task(w.run_forever()) for w in loops]
@@ -61,6 +71,7 @@ def create_app(config: Config, admin_token: str, secrets: SecretStore | None = N
     app.state.learner = learner
     app.state.media_worker = media_worker
     app.state.video_worker = video_worker
+    app.state.opportunity_worker = opportunity_worker
     app.state.pair_limiter = FailureLimiter(limit=5, window=60)
 
     # Added last = outermost: host check runs before anything else (DNS-rebinding guard).
@@ -90,4 +101,6 @@ def create_app(config: Config, admin_token: str, secrets: SecretStore | None = N
     app.include_router(admin.router)
     app.include_router(llm_admin.router)
     app.include_router(media_admin.router)
+    app.include_router(opportunity_admin.router)
+    app.include_router(custom_feeds.router)
     return app

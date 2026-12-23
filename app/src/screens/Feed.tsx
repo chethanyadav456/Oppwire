@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../data/store';
-import type { Category, Source } from '../data/types';
+import type { Category, CustomFeed } from '../data/types';
 import { until } from '../lib/time';
 import { getSetting, setSetting } from '../lib/settings';
 import { comparePosts, DEFAULT_SORT, isSortState, SORTS, type SortState } from '../lib/sort';
+import { ALL_SOURCES, SOURCE_NAMES } from '../lib/sources';
+import { ALL_KINDS, KIND_NAMES, kindMatches, sameStrings } from '../lib/customFeeds';
 import { downloadText, postsToCSV, postsToJSON, postsToMarkdown } from '../lib/export';
 import { Button, EmptyState, FilterChip, Select, SegmentedControl, Skeleton, SourceGlyph, TextField } from '../ui';
 import { usePostActions } from '../app/actions';
@@ -11,17 +13,16 @@ import { useBlockFilter, useDelayed, useServerSearch, useVisiblePosts } from '..
 import { PostCards, PostTable } from '../app/PostViews';
 import { useListIds } from '../app/selection';
 
-const SOURCES: Source[] = ['linkedin', 'x', 'instagram', 'youtube'];
-const NAMES: Record<Source, string> = { linkedin: 'LinkedIn', x: 'X', instagram: 'Instagram', youtube: 'YouTube' };
 const CATEGORIES: Category[] = ['opportunity', 'event', 'concept', 'news', 'noise'];
 const DAY = 86_400_000;
 const DATES = [{ value: 'day', label: 'Last 24 hours' }, { value: 'week', label: 'Last 7 days' }, { value: 'month', label: 'Last 30 days' }];
 const RANGE: Record<string, number> = { day: DAY, week: 7 * DAY, month: 30 * DAY };
+const RENDER_PAGE = 100;
 
 type View = 'list' | 'table';
 
-export function Feed({ isSavedOnly: savedOnly }: { isSavedOnly?: boolean }) {
-  const key = savedOnly ? 'saved' : 'feed';
+export function Feed({ isSavedOnly: savedOnly, customFeed }: { isSavedOnly?: boolean; customFeed?: CustomFeed }) {
+  const key = savedOnly ? 'saved' : customFeed ? `custom.${customFeed.id}` : 'feed';
   const { all, dismissed } = useVisiblePosts();
   const { flags, postsLoading } = useStore();
   const skeleton = useDelayed(postsLoading);
@@ -31,12 +32,13 @@ export function Feed({ isSavedOnly: savedOnly }: { isSavedOnly?: boolean }) {
     return isSortState(stored) ? stored : DEFAULT_SORT;
   });
   const [showDismissed, setShowDismissed] = useState(false);
-  const [q, setQ] = useState('');
-  const [src, setSrc] = useState<string[]>([]);
-  const [cat, setCat] = useState<string[]>([]);
+  const [q, setQ] = useState(customFeed?.query ?? '');
+  const [src, setSrc] = useState<string[]>(customFeed?.sources ?? []);
+  const [cat, setCat] = useState<string[]>(customFeed?.categories ?? []);
+  const [kind, setKind] = useState<string[]>(customFeed?.kinds ?? []);
   const [prio, setPrio] = useState<string[]>([]);
   const [date, setDate] = useState<string[]>([]);
-  const [hasDeadline, setHasDeadline] = useState(false);
+  const [hasDeadline, setHasDeadline] = useState(customFeed?.has_deadline ?? false);
   const [saved, setSaved] = useState(false);
   const [selecting, setSelecting] = useState(false);
   const [checked, setChecked] = useState<Set<string>>(new Set());
@@ -56,13 +58,18 @@ export function Feed({ isSavedOnly: savedOnly }: { isSavedOnly?: boolean }) {
       if (hasDeadline && !p.deadline) return false;
       if (src.length && !src.includes(p.source)) return false;
       if (cat.length && !cat.includes(p.category)) return false;
+      if (kind.length && !kindMatches(p, kind)) return false;
       if (prio.length && p.priority < Number(prio[0])) return false;
       if (date.length && Date.now() - Date.parse(p.seenAt) > RANGE[date[0]]) return false;
       return !needle || `${p.author} ${p.title ?? ''} ${p.summary} ${p.text} ${p.tags.join(' ')} ${p.location ?? ''}`.toLowerCase().includes(needle);
     }).sort((a, b) => comparePosts(sort.by, sort.dir, a, b));
-  }, [all, dismissed, flags, savedOnly, saved, hasDeadline, src, cat, prio, date, q, showDismissed, sort, serverHits, unblocked]);
+  }, [all, dismissed, flags, savedOnly, saved, hasDeadline, src, cat, kind, prio, date, q, showDismissed, sort, serverHits, unblocked]);
 
-  useListIds(posts.map((p) => p.id));
+  const [renderLimit, setRenderLimit] = useState(RENDER_PAGE);
+  useEffect(() => setRenderLimit(RENDER_PAGE), [q, src, cat, kind, prio, date, hasDeadline, saved, showDismissed, sort.by, sort.dir, customFeed?.id]);
+  const renderedPosts = posts.slice(0, renderLimit);
+
+  useListIds(renderedPosts.map((p) => p.id));
   const visible = new Set(posts.map((p) => p.id));
   const chosen = [...checked].filter((id) => visible.has(id));
   const toggleCheck = (id: string, on: boolean) => {
@@ -72,8 +79,13 @@ export function Feed({ isSavedOnly: savedOnly }: { isSavedOnly?: boolean }) {
   const exitSelecting = () => { setSelecting(false); setChecked(new Set()); };
   const batch = (op: 'done' | 'dismiss' | 'save' | 'unsave') => { if (chosen.length) act.bulk(chosen, op); setChecked(new Set()); };
   const allSaved = chosen.length > 0 && chosen.every((id) => flags[id]?.saved);
-  const filtered = !!q || src.length > 0 || cat.length > 0 || prio.length > 0 || date.length > 0 || hasDeadline || saved || showDismissed;
-  const clear = () => { setQ(''); setSrc([]); setCat([]); setPrio([]); setDate([]); setHasDeadline(false); setSaved(false); setShowDismissed(false); };
+  const filtered = !!q || src.length > 0 || cat.length > 0 || kind.length > 0 || prio.length > 0 || date.length > 0 || hasDeadline || saved || showDismissed;
+  const dirty = q !== (customFeed?.query ?? '') || !sameStrings(src, customFeed?.sources ?? []) || !sameStrings(cat, customFeed?.categories ?? [])
+    || !sameStrings(kind, customFeed?.kinds ?? []) || prio.length > 0 || date.length > 0 || hasDeadline !== (customFeed?.has_deadline ?? false) || saved || showDismissed;
+  const clear = () => {
+    setQ(customFeed?.query ?? ''); setSrc(customFeed?.sources ?? []); setCat(customFeed?.categories ?? []); setKind(customFeed?.kinds ?? []);
+    setPrio([]); setDate([]); setHasDeadline(customFeed?.has_deadline ?? false); setSaved(false); setShowDismissed(false);
+  };
   const changeSort = (next: SortState) => { setSort(next); setSetting(`sort.${key}`, next); };
   const sortColumn = (column: string) => {
     const preset = SORTS.find((s) => s.value === column);
@@ -92,7 +104,7 @@ export function Feed({ isSavedOnly: savedOnly }: { isSavedOnly?: boolean }) {
   return (
     <div className="screen">
       <div className="screen__head">
-        <h1 className="title-lg">{savedOnly ? 'Saved' : 'Feed'}</h1>
+        <h1 className="title-lg">{savedOnly ? 'Saved' : customFeed?.name ?? 'Feed'}</h1>
         <span className="mono-sm">{posts.length}</span>
         {upcoming ? <span className="screen__sub body-sm">{upcoming} with a deadline</span> : null}
         <span className="spacer" />
@@ -102,15 +114,16 @@ export function Feed({ isSavedOnly: savedOnly }: { isSavedOnly?: boolean }) {
       </div>
       <div className="filters" role="search" aria-label="Filter posts">
         <TextField aria-label="Search posts" placeholder="Search posts, authors, tags" value={q} onChange={(e) => setQ(e.target.value)} />
-        <Select label="Source" icon="globe" isMultiple selected={src} onChange={setSrc} options={SOURCES.map((s) => ({ value: s, label: NAMES[s], leading: <SourceGlyph source={s} /> }))} />
+        <Select label="Source" icon="globe" isMultiple selected={src} onChange={setSrc} options={ALL_SOURCES.map((s) => ({ value: s, label: SOURCE_NAMES[s], leading: <SourceGlyph source={s} /> }))} />
         <Select label="Category" icon="tag" isMultiple selected={cat} onChange={setCat} options={CATEGORIES.map((c) => ({ value: c, label: c[0].toUpperCase() + c.slice(1) }))} />
+        <Select label="Kind" icon="trophy" isMultiple selected={kind} onChange={setKind} options={ALL_KINDS.map((k) => ({ value: k, label: KIND_NAMES[k] }))} />
         <Select label="Priority" icon="trending-up" selected={prio} onChange={setPrio} options={[2, 3, 4, 5].map((n) => ({ value: String(n), label: `P${n} and above` }))} />
         <Select label="Date" icon="calendar" selected={date} onChange={setDate} options={DATES} />
         <Select label="Sort" icon="filter" selected={[sort.by]} onChange={(v) => { const preset = SORTS.find((s) => s.value === v[0]); if (preset) changeSort({ by: preset.value, dir: preset.dir }); }} options={SORTS} />
         <FilterChip icon="clock" isPressed={hasDeadline} onChange={setHasDeadline}>Has deadline</FilterChip>
         {savedOnly ? null : <FilterChip icon="bookmark" isPressed={saved} onChange={setSaved}>Saved</FilterChip>}
         <FilterChip icon="eye-off" isPressed={showDismissed} onChange={setShowDismissed}>Dismissed</FilterChip>
-        {filtered ? <Button variant="ghost" size="sm" onClick={clear}>Clear</Button> : null}
+        {dirty ? <Button variant="ghost" size="sm" onClick={clear}>Reset</Button> : null}
       </div>
       {selecting ? (
         <div className="rowflex batchbar" role="toolbar" aria-label="Batch actions">
@@ -127,11 +140,21 @@ export function Feed({ isSavedOnly: savedOnly }: { isSavedOnly?: boolean }) {
         : !posts.length ? (
           <EmptyState icon={savedOnly ? 'bookmark' : 'inbox'} title={filtered ? 'No posts match these filters' : savedOnly ? 'Nothing saved yet' : 'No posts yet'}
             action={filtered ? <Button onClick={clear}>Clear filters</Button> : undefined}>
-            {filtered ? 'Try a wider date range or fewer filters.' : savedOnly ? 'Press s on a post to keep it here.' : 'Posts appear here after the extension scans a feed.'}
+            {filtered ? 'Try a wider date range or fewer filters.' : savedOnly ? 'Press s on a post to keep it here.' : 'Posts appear here after a source collects them.'}
           </EmptyState>
-        ) : view === 'table'
-          ? <PostTable posts={posts} sortBy={sort.by} sortDir={sort.dir} onSort={sortColumn} selecting={selecting} checked={checked} onToggleCheck={toggleCheck} onCheckAll={checkAll} />
-          : <PostCards posts={posts} isCompact selecting={selecting} checked={checked} onToggleCheck={toggleCheck} />}
+        ) : (
+          <>
+            {view === 'table'
+              ? <PostTable posts={renderedPosts} sortBy={sort.by} sortDir={sort.dir} onSort={sortColumn} selecting={selecting} checked={checked} onToggleCheck={toggleCheck} onCheckAll={checkAll} />
+              : <PostCards posts={renderedPosts} isCompact selecting={selecting} checked={checked} onToggleCheck={toggleCheck} />}
+            {posts.length > renderedPosts.length ? (
+              <div className="loadmore">
+                <Button variant="secondary" size="sm" onClick={() => setRenderLimit((n) => n + RENDER_PAGE)}>Show {Math.min(RENDER_PAGE, posts.length - renderedPosts.length)} more</Button>
+                <span className="body-sm screen__sub">Showing {renderedPosts.length} of {posts.length}</span>
+              </div>
+            ) : null}
+          </>
+        )}
     </div>
   );
 }

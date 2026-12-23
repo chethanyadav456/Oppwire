@@ -5,7 +5,7 @@ import { cx } from './cx';
 import { DeadlineChip } from './DeadlineChip';
 import { PriorityBars } from './PriorityBars';
 import { SourceGlyph } from './SourceGlyph';
-import { Tag } from './Tag';
+import { LocationTag, Tag } from './Tag';
 import { Tooltip } from './Tooltip';
 import type { PostCardProps } from './types';
 
@@ -63,6 +63,7 @@ export function PostCard(p: PostCardProps) {
       <div className="ow-card__meta">
         <CategoryChip category={p.category} />
         {p.daysLeft != null || p.hoursLeft != null || p.minutesLeft != null ? <DeadlineChip daysLeft={p.daysLeft} hoursLeft={p.hoursLeft} minutesLeft={p.minutesLeft} verb={p.deadlineVerb} /> : null}
+        {p.location ? <LocationTag>{p.location}</LocationTag> : null}
         {(p.tags ?? []).map((t) => <Tag key={t}>{t}</Tag>)}
       </div>
     </article>

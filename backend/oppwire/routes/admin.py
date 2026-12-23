@@ -103,6 +103,7 @@ def learning(request: Request, db: Session = Depends(get_db)):
 @router.get("/posts", response_model=PostPage)
 def list_posts(
     source: str | None = None,
+    kind: str | None = None,
     category: str | None = None,
     min_priority: int | None = Query(None, ge=1, le=5),
     q: str | None = Query(None, max_length=200),
@@ -118,6 +119,8 @@ def list_posts(
     )
     if source:
         stmt = stmt.where(Post.source == source)
+    if kind:
+        stmt = stmt.where(Post.kind == kind)
     if category:
         stmt = stmt.where(func.coalesce(Feedback.category, Classification.category) == category)
     if q:
