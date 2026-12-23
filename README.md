@@ -24,7 +24,7 @@
 
 > 🚧 Early development: expect rough edges. It runs on macOS, Windows and Linux.
 
-Oppwire is a self-hosted desktop app that reads your social feeds and turns them into a categorised, prioritised stream of the events, opportunities and new ideas you would otherwise miss.
+Oppwire is a self-hosted desktop app that reads your social feeds and public opportunity sites, then turns them into a categorised, prioritised stream of the events, opportunities and new ideas you would otherwise miss.
 
 ## Oppwire screenshots
 
@@ -38,7 +38,7 @@ The app running with its built-in sample data.
     <td width="50%"><img src="assets/screenshots/calendar.png" alt="Calendar month view with event and opportunity deadlines"></td>
   </tr>
   <tr>
-    <td width="50%"><img src="assets/screenshots/sources.png" alt="Sources and Sync screen with the four sources and paired browsers"></td>
+    <td width="50%"><img src="assets/screenshots/sources.png" alt="Sources and Sync screen with browser sources, opportunity sites and paired browsers"></td>
     <td width="50%"><img src="assets/screenshots/ai-settings.png" alt="AI Settings screen with provider choices and image text reading"></td>
   </tr>
 </table>
@@ -53,12 +53,12 @@ Oppwire does that reading for you, on your own machine, and shows you what matte
 
 - Chrome extension (Manifest V3) that reads posts as you scroll Instagram, LinkedIn, X and YouTube, queues them offline and sends them to the local backend
 - One-time pairing code to link the extension to the desktop app; devices can be revoked
-- Local backend (FastAPI + SQLite) that ingests posts and classifies them as opportunity, event, concept, news or noise, with a priority from 1 to 5
+- Local backend (FastAPI + SQLite) that ingests posts and public listings from Devfolio, Unstop and Luma, then classifies them as opportunity, event, concept, news or noise, with a priority from 1 to 5
 - Its own classifier: a multilingual embedding model on your machine (about 120 MB, downloaded on first run) under keyword rules for promos, deadlines and urgency. It learns categories from your corrections, and once you have kept and dismissed five posts each it moves similar ones up or down a step
 - Reads the text in post images with Tesseract (install it yourself, `brew install tesseract` on macOS) or your AI provider, then classifies the post with it
 - Reads video posts: YouTube captions, otherwise speech transcribed on your machine with faster-whisper (videos up to 15 minutes; the model is downloaded on first use)
 - Optional AI providers: Claude Code CLI, Anthropic, Gemini, OpenRouter, any OpenAI-compatible API or Ollama. Off by default; API keys are kept in the OS keychain
-- Tauri desktop app (React + Vite) with Today, Feed, Calendar, Sources, AI Settings and Preferences screens, a command palette and keyboard shortcuts
+- Tauri desktop app (React + Vite) with Today, Feed, Calendar, Sources, AI Settings and Preferences screens, customisable sidebar feeds, a command palette and keyboard shortcuts
 
 ## Install
 
@@ -78,6 +78,7 @@ Full guide: [Getting started](https://oppwire.xyz/docs/getting-started/).
 ```mermaid
 flowchart LR
     EXT[Browser extension<br/>Instagram, LinkedIn, X, YouTube] --> API[Local backend<br/>127.0.0.1]
+    SITES[Public listings<br/>Devfolio, Unstop, Luma] --> API
     API --> MEDIA[Image text, captions,<br/>speech]
     MEDIA --> CLS[Classify and<br/>prioritise]
     CLS --> DB[(SQLite)]
@@ -92,6 +93,7 @@ flowchart LR
 - AI providers are off by default. With a hosted provider (including Claude Code CLI), post text is sent to that provider. The core never depends on one.
 - Models (classifier and speech) are downloaded from Hugging Face the first time they are needed. Your posts and feedback are not sent with them.
 - A released build asks GitHub at start whether there is a newer version. It installs nothing until you click.
+- Opportunity collection reads public listing endpoints on Devfolio, Unstop and Luma without accounts or cookies.
 
 ## Sources
 
@@ -101,10 +103,12 @@ flowchart LR
 | Instagram | Browser extension | Extractor built |
 | LinkedIn | Browser extension | Extractor built |
 | X | Browser extension | Extractor built |
+| Devfolio | Public listing endpoint | Collector built |
+| Unstop | Public listing endpoint | Collector built |
+| Luma | Public discovery endpoints | Collector built |
 | Telegram | To be decided | Planned later |
 | Discord | To be decided | Planned later |
 | Email newsletters | To be decided | Planned later |
-| Opportunity sites (Devfolio, Unstop, Luma) | To be decided | Planned later |
 
 Not planned for v1: WhatsApp, application tracker, multi-user or sync, alerts outside the app.
 
@@ -114,7 +118,7 @@ Not planned for v1: WhatsApp, application tracker, multi-user or sync, alerts ou
 - [x] Extension in the Chrome Web Store
 - [ ] Merging the same item seen on different platforms
 - [ ] Search and desktop notifications
-- [ ] Telegram, Discord, email newsletters, opportunity sites
+- [ ] Telegram, Discord, email newsletters
 
 Not planned: WhatsApp, application tracking, automatic actions.
 

@@ -47,6 +47,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .stack--sm { gap: var(--space-8); }
 .stack--md { gap: var(--space-12); }
 .rowflex { display: flex; align-items: center; gap: var(--space-8); flex-wrap: wrap; }
+.loadmore { display: flex; align-items: center; justify-content: center; gap: var(--space-12); padding: var(--space-16); }
 .hidden-row { display: flex; align-items: center; gap: var(--space-8); width: 100%; padding: var(--space-12) var(--space-16); border: 1px dashed var(--border-strong); border-radius: var(--radius-md); background: transparent; color: var(--text-muted); cursor: pointer; text-align: left; }
 .hidden-row:hover { background: var(--surface-hover); }
 .hidden-row__n { color: var(--text); }
@@ -81,3 +82,12 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .sink__item { display: flex; flex-direction: column; gap: var(--space-8); }
 .sink__stage { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-12); padding: var(--space-16); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-md); }
 .sink__stage > .ow-card, .sink__stage > .ow-table { flex: 1 1 100%; }
+.dialog-tools { display: flex; align-items: center; gap: var(--space-4); margin-right: auto; }
+.sidebar__custom { display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; overflow-y: auto; }
+.sidebar__custom-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); padding: var(--space-8) var(--space-4) var(--space-2) var(--space-12); }
+.sidebar__feed { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.sidebar__feed .ow-nav { flex: 1; width: auto; min-width: 0; }
+.sidebar__feed > .ow-btn { flex: none; opacity: 0; }
+.sidebar__feed:hover > .ow-btn, .sidebar__feed:focus-within > .ow-btn { opacity: 1; }
+.sidebar--collapsed .sidebar__custom { align-items: center; overflow: visible; }
+@media (prefers-reduced-motion: reduce) { .sidebar__feed > .ow-btn { opacity: 1; } }

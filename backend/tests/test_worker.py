@@ -124,6 +124,18 @@ async def test_llm_result_becomes_current_and_history_is_kept(ctx):
     assert ctx.client.get("/admin/posts", params={"min_priority": 5}, headers=ctx.admin).json()["items"][0]["id"] == a
 
 
+async def test_a_provider_ranked_listing_keeps_its_canonical_title(ctx):
+    post = make_post(1, source="devfolio", kind="hackathon", text="AI Hackathon\nType: Hackathon\nRegistration closes: 2027-01-01T00:00:00+00:00")
+    ctx.client.post("/ingest", json={"posts": [post]}, headers=ctx.dev)
+    ctx.configure()
+    await ctx.worker.run_once()
+    pid = post_id("devfolio", "1")
+    current = next(r for r in ctx.rows(pid) if r.is_current)
+    assert current.provider == "claude_cli"
+    assert current.summary == "AI Hackathon"
+    assert current.priority == 5
+
+
 async def test_rerunning_is_idempotent(ctx):
     ids = ctx.ingest(HIRING, CHATTY)
     ctx.configure()

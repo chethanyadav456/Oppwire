@@ -12,7 +12,7 @@ Oppwire is a project from India, run by Chethan Yadav.
 
 ## No affiliation
 
-Oppwire is not affiliated with, endorsed by or sponsored by Instagram, LinkedIn, X, YouTube or any other platform. Their names and marks belong to their owners.
+Oppwire is not affiliated with, endorsed by or sponsored by Instagram, LinkedIn, X, YouTube, Devfolio, Unstop, Luma or any other platform. Their names and marks belong to their owners.
 
 ## Accuracy
 

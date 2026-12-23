@@ -5,7 +5,7 @@ import { byDeadline, cardProps, detailPost, feedRow } from './view.ts';
 
 const post: Post = {
   id: 'p1', source: 'linkedin', author: 'Example', title: 'Workshop', summary: 'A free workshop', text: 'Full post',
-  category: 'event', priority: 3, deadline: '2026-12-18T12:25:00Z', deadlineVerb: 'Starts', seenAt: '2026-12-18T10:00:00Z',
+  category: 'event', priority: 3, deadline: '2026-12-18T12:25:00Z', deadlineVerb: 'Starts', location: 'Hyderabad', seenAt: '2026-12-18T10:00:00Z',
   url: null, tags: ['one', 'two', 'three', 'four'], media: [], classifier: null, error: null,
 };
 
@@ -14,6 +14,7 @@ test('card and feed carry the same deadline and read state', (t) => {
   const card = cardProps(post, { saved: true, seen: true });
   const row = feedRow(post, { seen: true });
   assert.deepEqual(card.tags, ['one', 'two', 'three']);
+  assert.equal(card.location, 'Hyderabad');
   assert.equal(card.isSaved, true);
   for (const view of [card, row]) {
     assert.equal(view.isNew, false);

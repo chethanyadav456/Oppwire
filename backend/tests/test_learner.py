@@ -42,9 +42,9 @@ def ctx(client, dev, admin, app, seeds):
         learner = Learner(load=FakeEmbedder, seeds=seeds)
         n = 0
 
-        def add(self, text):
+        def add(self, text, **kw):
             self.n += 1
-            post = make_post(self.n, text=text)
+            post = make_post(self.n, text=text, **kw)
             client.post("/ingest", json={"posts": [post]}, headers=dev)
             return post_id("x", post["native_id"])
 
@@ -128,6 +128,35 @@ def test_provider_results_are_not_rewritten(ctx, app):
         s.commit()
     ctx.step()
     assert (ctx.current(pid).category, ctx.current(pid).model) == ("news", "m")
+
+
+def test_structured_listings_are_not_semantically_rescored(ctx):
+    pid = ctx.add("AI Hackathon\nType: Hackathon\nRegistration closes: 2027-01-01T00:00:00+00:00", kind="hackathon")
+    stats = ctx.step()
+    row = ctx.current(pid)
+    assert stats["embedded"] == 1 and stats["rescored"] == 0
+    assert (row.category, row.provider, row.model) == ("opportunity", "builtin", None)
+
+
+def test_a_restart_does_not_rescore_rows_already_scored_by_this_embedder(ctx, seeds):
+    ctx.add("zorb quux blimp fandango")
+    assert ctx.step()["rescored"] == 1
+    restarted = Learner(load=FakeEmbedder, seeds=seeds)
+    restarted.load()
+    ctx.learner = restarted
+    assert ctx.step()["rescored"] == 0
+
+
+def test_feedback_written_before_shutdown_is_applied_after_restart(ctx, seeds):
+    pid = ctx.add("zorb quux blimp fandango")
+    ctx.step()
+    ctx.send(pid, category="event")  # the user quits before the next pass, so no step ever sees this
+    restarted = Learner(load=FakeEmbedder, seeds=seeds)
+    restarted.load()
+    ctx.learner = restarted
+    assert ctx.step()["rescored"] == 1
+    assert ctx.current(pid).category == "event"
+    assert ctx.step()["rescored"] == 0  # and the next pass settles again
 
 
 def test_reclassify_drops_the_old_vector(ctx, app):

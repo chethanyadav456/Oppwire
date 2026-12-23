@@ -1,6 +1,7 @@
 // Applies the user's preferences to posts. Boost rules run here; the other lists go to the classifier.
 import type { BoostRule, Post, Preferences } from '../data/types';
 import { until } from './time.ts';
+import { ALL_SOURCES } from './sources.ts';
 
 const lower = (s: string) => s.trim().toLowerCase();
 
@@ -34,7 +35,7 @@ function containsPhrase(p: Post, needle: string): boolean {
 }
 
 const CATEGORIES = ['opportunity', 'event', 'concept', 'news', 'noise'];
-const SOURCES = ['linkedin', 'x', 'instagram', 'youtube'];
+const SOURCES = ALL_SOURCES.map((s) => String(s));
 
 function clauseError(clause: string): string | null {
   if (!clause) return 'Empty clause. Remove the extra "and".';

@@ -191,3 +191,17 @@ def test_a_skipped_video_is_reopened_when_video_media_appears(client, dev, app):
     media = [{"type": "video", "url": "https://video.twimg.com/clip.mp4"}]
     client.post("/ingest", json={"posts": [make_post(1, media=media)]}, headers=dev)
     assert _row(app).video_status is None
+
+
+def test_opportunity_sources_and_kind_round_trip(client, dev, admin):
+    post = make_post(1, source="devfolio", native_id="cf5fb5645ec44de88ee455be936825da", kind="hackathon")
+    assert client.post("/ingest", json={"posts": [post]}, headers=dev).status_code == 200
+    row = client.get("/admin/posts?limit=1", headers=admin).json()["items"][0]
+    assert row["source"] == "devfolio"
+    assert row["kind"] == "hackathon"
+
+
+@pytest.mark.parametrize("kind", ["other", "jobs", "EVENT"])
+def test_kind_rejects_unknown_values(client, dev, kind):
+    r = client.post("/ingest", json={"posts": [make_post(1, source="unstop", kind=kind)]}, headers=dev)
+    assert r.status_code == 422

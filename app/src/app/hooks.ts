@@ -36,7 +36,7 @@ export function useVisiblePosts(): { all: Post[]; open: Post[]; dismissed: Post[
   }, [posts, flags, unblocked]);
 }
 
-/** Debounced server-side search, so a query can find posts older than the in-memory window of newest 2000.
+/** Debounced server-side search, so a query can find posts older than the in-memory window of newest 5000.
  *  Returns null while inactive or in flight, the hits once they land. Live mode only; mock mode has no backend. */
 export function useServerSearch(needle: string): Post[] | null {
   const { mode } = useStore();

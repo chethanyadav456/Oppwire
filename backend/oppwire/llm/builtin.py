@@ -20,7 +20,7 @@ _RX = {
 }
 _NOISE = r"\b(giveaway|follow (me|for)|like and subscribe|dm me|use code|% off|promo|sponsored|swipe up|click here)\b"
 _URGENT = r"\b(deadline|apply by|closes|closing|last day|limited (seats|spots)|ends (today|tomorrow)|today only|expires)\b"
-_ISO_DATE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
+_ISO_DATE = re.compile(r"\b(\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:?\d{2})?)?)(?!\d)")
 _MONTHS = {
     alias: number
     for number, month in enumerate(
@@ -34,6 +34,7 @@ _WRITTEN_DATE = re.compile(
     r"(?:,?[ \t]+(\d{4})\b)?(?!,?[ \t]+\d)",
 )
 BASE_PRIORITY = {"opportunity": 3, "event": 3, "news": 2, "concept": 2, "noise": 1}
+_KIND_CATEGORY = {"job": "opportunity", "internship": "opportunity", "hackathon": "opportunity", "competition": "opportunity", "quiz": "opportunity", "event": "event", "workshop": "event"}
 
 
 def _written_deadline(text: str, posted_at: datetime | None) -> datetime | None:
@@ -56,22 +57,29 @@ def _written_deadline(text: str, posted_at: datetime | None) -> datetime | None:
 
 
 def classify_builtin(post: PostView, prefs: UserPrefs, learned: tuple[str, float] | None = None) -> ClassificationOut:
-    """`learned` is (category, probability) from the local model. Promos, avoided words and near-empty posts stay noise."""
+    """`learned` is (category, probability) from the local model. Avoided words and near-empty posts stay noise."""
     text = post.text.lower()
     hits = {c: len(re.findall(rx, text)) for c, rx in _RX.items()}
     noisy = bool(re.search(_NOISE, text))
     avoided = any(a.lower() in text for a in prefs.avoid if a.strip())
 
     best = max(hits, key=hits.get)
-    hard = len(text.strip()) < 15 or noisy or avoided
+    structured = _KIND_CATEGORY.get(post.kind or "")
+    # Spam phrases are engagement-bait signals in social posts, but they are ordinary words in curated listings:
+    # a hackathon legitimately has sponsored tracks and "click here" links. Explicit blocked words still win.
+    hard = len(text.strip()) < 15 or (noisy and not structured) or avoided
     if hard:
         category = "noise"
+    elif structured:
+        category = structured
     elif learned:
         category = learned[0]
     else:
         category = best if hits[best] else "noise"
 
-    if learned and not hard:
+    if structured and not hard:
+        confidence = 0.9
+    elif learned and not hard:
         confidence = learned[1]
     elif category == "noise":
         confidence = 0.8 if (noisy or avoided) else (0.5 if len(text.strip()) < 15 else 0.3)  # no signal = unsure, let the LLM look
@@ -89,12 +97,18 @@ def classify_builtin(post: PostView, prefs: UserPrefs, learned: tuple[str, float
     deadline = None
     if m := _ISO_DATE.search(post.text):
         try:
-            deadline = datetime.fromisoformat(m.group(1)).replace(tzinfo=UTC)
+            raw = m.group(1)
+            parsed = datetime.fromisoformat(raw)
+            deadline = parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed
         except ValueError:
             log.debug("ignoring unparseable date %r in post %s", m.group(1), post.id)  # no deadline, the LLM may still find one
     if deadline is None and re.search(_URGENT, text):  # a bare "may 12" in prose is not a deadline
         deadline = _written_deadline(text, post.posted_at)
     tags = [i.lower() for i in prefs.interests if i.strip() and i.lower() in text][:5]
-    summary = re.sub(r"\s+", " ", post.text).strip()[:200]
+    body = post.text
+    if post.kind:
+        # Listings already have a canonical title on their first line; it scans better than generated prose.
+        body = next((line.strip() for line in post.text.splitlines() if line.strip()), post.text)
+    summary = re.sub(r"\s+", " ", body).strip()[:200]
     return ClassificationOut(id=post.id, summary=summary, category=category, priority=min(priority, 5),
                              deadline=deadline, tags=tags, confidence=round(confidence, 2))

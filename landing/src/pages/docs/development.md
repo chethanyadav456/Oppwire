@@ -15,7 +15,7 @@ description: How Oppwire is built and how to work on it.
 | `extension/` | Manifest V3 extension, plain JavaScript |
 | `landing/` | This website, Astro |
 
-The extension pairs once, then posts batches to the backend. Background workers read media and classify. The app reads results over the local API.
+The extension pairs once, then posts batches to the backend. A separate backend collector polls public listings from Devfolio, Unstop and Luma. Background workers read media and classify. The app reads results and custom feed definitions over the local API.
 
 ## Run it
 

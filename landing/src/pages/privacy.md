@@ -14,7 +14,7 @@ Oppwire is a project from India, run by Chethan Yadav. In this policy, "we" mean
 
 ## The app
 
-The Oppwire app and browser extension run on your computer. There is no Oppwire server and no account, and we do not receive your posts, feedback or settings. The app has no analytics. It does use the network to download models, fetch video captions and audio, check for updates and, only if you turn one on, call a hosted AI provider. [Privacy and data](../docs/privacy/) has the details.
+The Oppwire app and browser extension run on your computer. There is no Oppwire server and no account, and we do not receive your posts, feedback or settings. The app has no analytics. It does use the network to download models, fetch video captions and audio, read public listings from Devfolio, Unstop and Luma, check for updates and, only if you turn one on, call a hosted AI provider. [Privacy and data](../docs/privacy/) has the details.
 
 ## The browser extension
 

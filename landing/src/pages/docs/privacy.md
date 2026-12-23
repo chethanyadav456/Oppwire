@@ -18,6 +18,7 @@ Your logged-in sessions stay in your own browser.
 
 - Classifier and speech models are downloaded from Hugging Face the first time they are needed. Your posts are not sent with them.
 - Reading video captions and audio contacts the video platform.
+- Opportunity collection contacts the public listing endpoints on Devfolio, Unstop and Luma. It sends no account cookies or Oppwire data.
 - A released build asks GitHub at start whether there is a newer version. It installs nothing until you click.
 - A hosted AI provider, if you turn one on, receives post text, and images if you choose it as the image reader.
 

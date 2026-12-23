@@ -62,7 +62,7 @@ export const downloads = {
 export const meta = {
   title: 'Oppwire: your feeds, filtered into opportunities',
   description:
-    "Oppwire turns your social feeds into real-time alerts for the events, opportunities and new ideas you'd otherwise miss. Open source, local-first desktop app.",
+    "Oppwire turns your social feeds and public opportunity sites into real-time alerts for the events, opportunities and new ideas you'd otherwise miss. Open source, local-first desktop app.",
   ogAlt: 'Oppwire: your feeds, filtered into opportunities',
 };
 
@@ -86,7 +86,7 @@ export const nav = {
 
 export const hero = {
   title: 'Your feeds, filtered into opportunities.',
-  sub: "Oppwire turns your social feeds into real-time alerts for the events, opportunities and new ideas you'd otherwise miss.",
+  sub: "Oppwire turns your social feeds, plus public listings from Devfolio, Unstop and Luma, into real-time alerts for the events, opportunities and new ideas you'd otherwise miss.",
   secondary: 'View on GitHub',
   note: 'Open source. Runs on your machine. No account.',
 };
@@ -100,12 +100,15 @@ export const categoryLabel: Record<Category, string> = {
   noise: 'Noise',
 };
 
-export type Source = 'youtube' | 'instagram' | 'linkedin' | 'x';
+export type Source = 'youtube' | 'instagram' | 'linkedin' | 'x' | 'devfolio' | 'unstop' | 'luma';
 export const sourceName: Record<Source, string> = {
   youtube: 'YouTube',
   instagram: 'Instagram',
   linkedin: 'LinkedIn',
   x: 'X',
+  devfolio: 'Devfolio',
+  unstop: 'Unstop',
+  luma: 'Luma',
 };
 
 export interface Alert {
@@ -168,22 +171,22 @@ export const alerts = {
 export const app = {
   label: 'The Oppwire desktop app showing three ranked alerts from sample data',
   windowTitle: 'Oppwire',
-  nav: ['Today', 'Feed', 'Calendar', 'Saved', 'Sources', 'AI settings', 'Preferences'],
+  nav: ['Today', 'Feed', 'Calendar', 'Saved', 'Hackathons', 'Sources', 'AI settings', 'Preferences'],
   heading: 'Today',
   status: 'All sources synced',
   hidden: '142 low-priority posts hidden',
 };
 
 export const sources = {
-  title: 'Read your own feeds, locally.',
-  live: ['youtube', 'instagram', 'linkedin', 'x'] as Source[],
+  title: 'Read your feeds and opportunity sites, locally.',
+  live: ['youtube', 'instagram', 'linkedin', 'x', 'devfolio', 'unstop', 'luma'] as Source[],
   soonLabel: 'Coming soon',
-  soon: ['Telegram', 'Discord', 'Email newsletters', 'Opportunity sites'],
+  soon: ['Telegram', 'Discord', 'Email newsletters'],
 };
 
 export const problem = {
   title: "You don't need more feed. You need the 3 posts that matter.",
-  body: 'Good things hide in noisy feeds: inside videos, on poster images, repeated across four apps. Oppwire does the reading so you can close the tab.',
+  body: 'Good things hide in noisy feeds and across opportunity sites: inside videos, on poster images, repeated across apps. Oppwire does the reading so you can close the tabs.',
   noise: [
     'Ten habits that changed my mornings',
     'You will not believe this setup',
@@ -202,7 +205,7 @@ export const how = {
   title: 'From feed to alert in four steps.',
   body: 'Extraction, classification and prioritisation are built in-house and run on your computer.',
   steps: [
-    { name: 'Collect', text: 'A browser extension reads posts as you scroll your own feeds.' },
+    { name: 'Collect', text: 'A browser extension reads your feeds, while the app polls public opportunity listings.' },
     { name: 'Categorise', text: 'Each item is sorted into opportunity, event, concept, news or noise.' },
     { name: 'Prioritise', text: 'A score from 1 to 5 puts urgent and relevant items first.' },
     { name: 'Alert', text: 'The ones that matter surface inside the app.' },
@@ -218,7 +221,7 @@ export const features = {
   },
   priorities: {
     title: 'Your priorities, your filters',
-    text: 'Boost what you care about. Block what you do not.',
+    text: 'Boost what you care about. Block what you do not. Pin custom feeds for hackathons, events or anything else.',
     boost: ['hackathon', 'grant', 'rust'],
     boostLabel: 'Boost',
     block: ['giveaway', 'crypto'],
@@ -259,7 +262,7 @@ export const rows: { title: string; text: string; alert: Alert }[] = [
   },
   {
     title: 'Opportunities stop slipping past.',
-    text: 'Grants, open calls and roles rise to the top while filler stays hidden.',
+    text: 'Jobs, grants, hackathons, competitions, workshops and roles rise to the top while filler stays hidden.',
     alert: alerts.grant,
   },
   {
@@ -308,7 +311,7 @@ export const faq = {
     },
     {
       q: 'Which platforms does it read?',
-      a: 'YouTube, Instagram, LinkedIn and X. Telegram, Discord, email newsletters and opportunity sites are on the roadmap.',
+      a: 'YouTube, Instagram, LinkedIn, X, Devfolio, Unstop and Luma. Telegram, Discord and email newsletters are on the roadmap.',
     },
     {
       q: 'Which operating systems and browsers work?',

@@ -27,6 +27,7 @@ class Post(Base):
     __tablename__ = "posts"
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     source: Mapped[str] = mapped_column(String(32), index=True)
+    kind: Mapped[str | None] = mapped_column(String(32), index=True)
     native_id: Mapped[str] = mapped_column(String(256))
     author: Mapped[str] = mapped_column(String(256), default="")
     author_url: Mapped[str | None] = mapped_column(String(2048))

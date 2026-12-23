@@ -1,6 +1,5 @@
 import type { Post } from '../data/types';
-
-const SOURCE_NAMES: Record<Post['source'], string> = { linkedin: 'LinkedIn', x: 'X', instagram: 'Instagram', youtube: 'YouTube' };
+import { SOURCE_NAMES } from './sources.ts';
 
 const titleOf = (p: Post): string => p.title ?? p.summary;
 

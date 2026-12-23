@@ -1,14 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as backend from '../data/backend';
 import { useStore } from '../data/store';
+import type { CustomFeed } from '../data/types';
 import { detailPost } from '../data/view';
-import { relAgo } from '../lib/time';
+import { relAgo, until } from '../lib/time';
+import { SOURCE_NAMES } from '../lib/sources';
 import { downloadText, postsToCSV, postsToICS, postsToJSON, postsToMarkdown } from '../lib/export';
 import { getSetting, setSetting } from '../lib/settings';
 import { shouldResumeOnBlur } from '../lib/toastQueue';
 import { useMedia } from '../lib/useMedia';
 import { showUpdate } from '../lib/update';
 import { useTheme } from '../lib/theme';
+import { customFeedId, customRoute, emptyCustomFeed, feedIcon, matchesCustomFeed } from '../lib/customFeeds';
 import logoDark from '../assets/oppwire-horizontal-on-dark.svg';
 import logoLight from '../assets/oppwire-horizontal.svg';
 import symbol from '../assets/oppwire-symbol.svg';
@@ -21,8 +24,9 @@ import { Preferences } from '../screens/Preferences';
 import { Sources } from '../screens/Sources';
 import { Today } from '../screens/Today';
 import { openOriginal, usePostActions } from './actions';
+import { CustomFeedDialog } from './CustomFeedDialog';
 import { useVisiblePosts } from './hooks';
-import type { Route } from './routes';
+import type { BuiltInRoute, Route } from './routes';
 import { useSelection } from './selection';
 import { useNotifications } from './useNotifications';
 import { useUpdate } from './useUpdate';
@@ -42,6 +46,7 @@ export function Shell() {
   const [route, setRoute] = useState<Route>(() => (getSetting('onboarded', false) ? 'today' : 'onboarding'));
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [feedDialog, setFeedDialog] = useState<{ feed: CustomFeed; isNew: boolean } | null>(null);
   const mainRef = useRef<HTMLElement>(null);
   const detailRef = useRef<HTMLElement>(null);
   const prevDetailOpen = useRef(false);
@@ -61,6 +66,35 @@ export function Shell() {
 
   const go = (r: Route) => { sel.select(null); sel.closeDetail(); setRoute(r); };
   const goAndFocus = (r: Route) => { go(r); requestAnimationFrame(() => mainRef.current?.focus()); };
+  const customId = customFeedId(route);
+  const activeCustom = customId ? store.customFeeds.find((f) => f.id === customId) ?? null : null;
+  useEffect(() => {
+    if (customId && !store.customFeeds.some((f) => f.id === customId)) setRoute('feed');
+  }, [customId, store.customFeeds]);
+
+  const customCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const feed of store.customFeeds) counts.set(feed.id, all.filter((p) => matchesCustomFeed(p, feed)).length);
+    return counts;
+  }, [all, store.customFeeds]);
+
+  const saveFeed = (feed: CustomFeed, isNew: boolean) => {
+    void store.saveCustomFeed(feed).then(() => {
+      setFeedDialog(null);
+      store.toast({ title: isNew ? 'Custom feed added' : 'Custom feed saved', tone: 'ok' });
+      if (isNew) goAndFocus(customRoute(feed.id));
+    }).catch((e: Error) => store.toast({ title: 'Could not save custom feed', body: e.message, tone: 'error' }));
+  };
+  const deleteFeed = (id: string) => {
+    void store.deleteCustomFeed(id).then(() => {
+      setFeedDialog(null);
+      if (customId === id) go('feed');
+      store.toast({ title: 'Custom feed deleted', tone: 'ok' });
+    }).catch((e: Error) => store.toast({ title: 'Could not delete custom feed', body: e.message, tone: 'error' }));
+  };
+  const moveFeed = (id: string, delta: -1 | 1) => {
+    void store.moveCustomFeed(id, delta).catch((e: Error) => store.toast({ title: 'Could not reorder custom feeds', body: e.message, tone: 'error' }));
+  };
   useEffect(() => { if (selected && !store.flags[selected.id]?.seen && sel.detailOpen) store.setFlag(selected.id, { seen: true }); }, [selected?.id, sel.detailOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -89,7 +123,7 @@ export function Shell() {
     if (store.connection === 'offline') return { tone: 'error' as const, title: store.retryIn ? `Backend offline. Retrying in ${store.retryIn}s` : 'Backend could not start', body: store.backendError ?? undefined };
     const bad = store.sources.find((s) => s.enabled && s.health !== 'ok');
     if (bad) {
-      const name = { linkedin: 'LinkedIn', x: 'X', instagram: 'Instagram', youtube: 'YouTube' }[bad.source];
+      const name = SOURCE_NAMES[bad.source];
       return { tone: 'warn' as const, title: `${name} extractor ${bad.health === 'broken' ? 'broken' : 'degraded'}.`, body: 'Some posts may be missing text.', to: 'sources' as Route, cta: 'Open Sources & Sync' };
     }
     if (store.aiError) return { tone: 'error' as const, title: 'AI provider error.', body: store.aiError, to: 'ai' as Route, cta: 'Open AI Settings' };
@@ -122,7 +156,8 @@ export function Shell() {
       );
     }
     const posts: CommandItem[] = all.slice(0, 20).map((p) => ({ label: p.title ?? `${p.author}: ${p.summary.slice(0, 60)}`, source: p.source, hint: p.author, onRun: () => { go('feed'); sel.select(p.id, true); } }));
-    return [{ label: 'Go to', items: nav }, { label: 'Actions', items: actions }, { label: 'Posts', items: posts }];
+    const custom: CommandItem[] = store.customFeeds.map((f) => ({ label: f.name, icon: feedIcon(f.icon), onRun: () => goAndFocus(customRoute(f.id)) }));
+    return [{ label: 'Go to', items: nav }, ...(custom.length ? [{ label: 'Custom feeds', items: custom }] : []), { label: 'Actions', items: actions }, { label: 'Posts', items: posts }];
   }, [all, selected, collapsed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (route === 'onboarding') {
@@ -140,10 +175,16 @@ export function Shell() {
     );
   }
 
-  const needs = open.filter((p) => p.deadline && p.priority >= 3).length;
+  const needs = open.filter((p) => p.deadline && p.priority >= 3 && (until(p.deadline)?.daysLeft ?? -1) >= 0).length;
   // Counted from the posts the Saved screen can show, so dismissed, blocked or hidden-source posts are left out.
   const saved = all.filter((p) => store.flags[p.id]?.saved).length;
-  const screen = { today: <Today go={go} />, feed: <Feed key="feed" />, calendar: <Calendar />, saved: <Feed key="saved" isSavedOnly />, sources: <Sources />, ai: <AiSettings />, prefs: <Preferences />, onboarding: null }[route];
+  const screens: Record<BuiltInRoute, ReactNode> = {
+    today: <Today go={go} />, feed: <Feed key="feed" />, calendar: <Calendar />, saved: <Feed key="saved" isSavedOnly />,
+    sources: <Sources />, ai: <AiSettings />, prefs: <Preferences />, onboarding: null,
+  };
+  const screen = customId
+    ? activeCustom ? <Feed key={`${activeCustom.id}:${JSON.stringify(activeCustom)}`} customFeed={activeCustom} /> : null
+    : screens[route as BuiltInRoute];
   const panel = selected && sel.detailOpen;
 
   return (
@@ -157,6 +198,26 @@ export function Shell() {
           <div className="sidebar__logo"><img src={collapsed ? symbol : theme === 'dark' ? logoDark : logoLight} alt="Oppwire" /></div>
           {NAV.map((n) => <NavItem key={n.route} icon={n.icon} label={n.label} isCollapsed={collapsed} isActive={route === n.route}
             count={n.route === 'today' && needs ? needs : n.route === 'saved' ? saved || undefined : undefined} onClick={() => go(n.route)} />)}
+          <div className="sidebar__custom">
+            {collapsed ? (
+              <NavItem icon="plus" label="Add custom feed" isCollapsed onClick={() => setFeedDialog({ feed: emptyCustomFeed(), isNew: true })} />
+            ) : (
+              <div className="sidebar__custom-head">
+                <span className="overline">Custom feeds</span>
+                <Button variant="ghost" size="sm" icon="plus" isIconOnly aria-label="Add custom feed" onClick={() => setFeedDialog({ feed: emptyCustomFeed(), isNew: true })} />
+              </div>
+            )}
+            {store.customFeeds.map((feed) => (
+              <div className="sidebar__feed" key={feed.id}>
+                <NavItem icon={feedIcon(feed.icon)} label={feed.name} isCollapsed={collapsed} isActive={customId === feed.id}
+                  count={collapsed ? undefined : customCounts.get(feed.id) || undefined} onClick={() => go(customRoute(feed.id))} />
+                {collapsed ? null : (
+                  <Button variant="ghost" size="sm" icon="pencil" isIconOnly aria-label={`Edit ${feed.name}`}
+                    onClick={() => setFeedDialog({ feed, isNew: false })} />
+                )}
+              </div>
+            ))}
+          </div>
           <div className="sidebar__gap" />
           {NAV_LOWER.map((n) => <NavItem key={n.route} icon={n.icon} label={n.label} isCollapsed={collapsed} isActive={route === n.route} onClick={() => go(n.route)} />)}
         </nav>
@@ -188,6 +249,12 @@ export function Shell() {
       </div>
       {paletteOpen ? <div className="ow-backdrop ow-backdrop--palette" onMouseDown={(e) => { if (e.target === e.currentTarget) setPaletteOpen(false); }}><CommandPalette groups={paletteGroups} onClose={() => setPaletteOpen(false)} /></div> : null}
       {shortcutsOpen ? <ShortcutsDialog onClose={() => setShortcutsOpen(false)} /> : null}
+      {feedDialog ? (
+        <CustomFeedDialog feed={feedDialog.feed} isNew={feedDialog.isNew}
+          canMoveUp={store.customFeeds.findIndex((f) => f.id === feedDialog.feed.id) > 0}
+          canMoveDown={store.customFeeds.findIndex((f) => f.id === feedDialog.feed.id) >= 0 && store.customFeeds.findIndex((f) => f.id === feedDialog.feed.id) < store.customFeeds.length - 1}
+          onClose={() => setFeedDialog(null)} onSave={(feed) => saveFeed(feed, feedDialog.isNew)} onDelete={deleteFeed} onMove={moveFeed} />
+      ) : null}
       <Toasts />
     </div>
   );
