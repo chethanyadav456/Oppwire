@@ -15,7 +15,7 @@
     "node": ">=22.12"
   },
   "dependencies": {
-    "@lucide/astro": "^1.91.0",
+    "@lucide/astro": "^1.96.0",
     "@tailwindcss/vite": "^4.3.5",
     "astro": "^7.5.3",
     "linkedin-icon": "npm:simple-icons@^13.21.0",
