@@ -19,7 +19,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "astro": "^7.5.3",
     "linkedin-icon": "npm:simple-icons@^13.21.0",
-    "simple-icons": "^16.40.0",
+    "simple-icons": "^16.41.0",
     "tailwindcss": "^4.3.5"
   },
   "overrides": {
